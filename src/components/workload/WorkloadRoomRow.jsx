@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
-import { PRIORITY_OPTIONS, weightOf } from "@/utils/workloadBalance";
+import { PRIORITY_OPTIONS, WORKLOAD_MODULES, weightOf } from "@/utils/workloadBalance";
 
 const PRIORITY_BADGE = {
   Alta: "bg-red-100 text-red-700",
@@ -17,9 +17,13 @@ const PRIORITY_BADGE = {
   Baja: "bg-green-100 text-green-700",
 };
 
-export default function WorkloadRoomRow({ room, candidates, onPatch, onDelete }) {
+export default function WorkloadRoomRow({ room, candidates, moduleKey, onPatch, onDelete }) {
   const [cliente, setCliente] = useState(room.cliente || "");
   const [tipo, setTipo] = useState(room.tipo_maquinaria || "");
+  const { idField, nameField, label } = WORKLOAD_MODULES[moduleKey];
+  const assignedId = room[idField] || "";
+  const assignedName = room[nameField] || "";
+  const isMissing = assignedId && !candidates.some((c) => c.id === assignedId);
 
   const commit = (field, value) => {
     if ((room[field] || "") !== value) onPatch(room.id, { [field]: value });
@@ -62,7 +66,7 @@ export default function WorkloadRoomRow({ room, candidates, onPatch, onDelete })
           onChange={(e) => setCliente(e.target.value)}
           onBlur={() => commit("cliente", cliente)}
           placeholder="Cliente"
-          className="h-8 min-w-[140px] text-xs"
+          className="h-8 min-w-[130px] text-xs"
         />
       </td>
       <td className="px-3 py-2">
@@ -71,33 +75,30 @@ export default function WorkloadRoomRow({ room, candidates, onPatch, onDelete })
           onChange={(e) => setTipo(e.target.value)}
           onBlur={() => commit("tipo_maquinaria", tipo)}
           placeholder="Tipo de maquinaria"
-          className="h-8 min-w-[150px] text-xs"
+          className="h-8 min-w-[140px] text-xs"
         />
       </td>
       <td className="px-3 py-2">
         <Select
-          value={room.asignado_empleado_id || "none"}
+          value={assignedId || "none"}
           onValueChange={(v) => {
             if (v === "none") {
-              onPatch(room.id, { asignado_empleado_id: "", asignado_nombre: "", asignado_rol: "" });
+              onPatch(room.id, { [idField]: "", [nameField]: "" });
               return;
             }
             const p = candidates.find((c) => c.id === v);
-            onPatch(room.id, {
-              asignado_empleado_id: v,
-              asignado_nombre: p?.nombre || "",
-              asignado_rol: p?.rol || "",
-            });
+            onPatch(room.id, { [idField]: v, [nameField]: p?.nombre || "" });
           }}
         >
           <SelectTrigger className="h-8 w-[190px] text-xs">
-            <SelectValue placeholder="Sin asignar" />
+            <SelectValue placeholder={`Sin ${label.toLowerCase()}`} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">— Sin asignar —</SelectItem>
+            {isMissing && <SelectItem value={assignedId}>{assignedName} (no disponible)</SelectItem>}
             {candidates.map((c) => (
               <SelectItem key={c.id} value={c.id}>
-                {c.nombre} · {c.rol}
+                {c.nombre}
               </SelectItem>
             ))}
           </SelectContent>

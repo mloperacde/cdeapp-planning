@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Eraser, Hash, Loader2, Scale } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WorkloadRoomTable from "@/components/workload/WorkloadRoomTable";
-import WorkloadPeoplePanel from "@/components/workload/WorkloadPeoplePanel";
-import WorkloadBalancePanel from "@/components/workload/WorkloadBalancePanel";
-import { buildCandidates, clearAssignments, distributeRooms, personLoads } from "@/utils/workloadBalance";
+import WorkloadModulePanel from "@/components/workload/WorkloadModulePanel";
+import {
+  buildCandidates,
+  clearAssignments,
+  distributeRooms,
+  personLoads,
+  WORKLOAD_MODULES,
+} from "@/utils/workloadBalance";
 
 export default function RoomWorkloadConfigurator() {
   const { toast } = useToast();
@@ -15,11 +19,11 @@ export default function RoomWorkloadConfigurator() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [moduleKey, setModuleKey] = useState("produccion");
   const [area, setArea] = useState("all");
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
   const [peopleSearch, setPeopleSearch] = useState("");
-  const [selectedIds, setSelectedIds] = useState([]);
+  const [selected, setSelected] = useState({ produccion: [], mantenimiento: [] });
 
   useEffect(() => {
     (async () => {
@@ -33,10 +37,19 @@ export default function RoomWorkloadConfigurator() {
     })();
   }, []);
 
-  const candidates = useMemo(() => buildCandidates(employees), [employees]);
+  const candidates = useMemo(
+    () => ({
+      produccion: buildCandidates(employees, "produccion"),
+      mantenimiento: buildCandidates(employees, "mantenimiento"),
+    }),
+    [employees]
+  );
 
   useEffect(() => {
-    setSelectedIds(candidates.map((c) => c.id));
+    setSelected({
+      produccion: candidates.produccion.map((c) => c.id),
+      mantenimiento: candidates.mantenimiento.map((c) => c.id),
+    });
   }, [candidates]);
 
   const areas = useMemo(() => [...new Set(rooms.map((r) => r.area).filter(Boolean))], [rooms]);
@@ -46,27 +59,23 @@ export default function RoomWorkloadConfigurator() {
     return rooms.filter((r) => {
       if (area !== "all" && r.area !== area) return false;
       if (!term) return true;
-      return [r.codigo, r.area, r.cliente, r.tipo_maquinaria, r.asignado_nombre]
+      return [r.codigo, r.area, r.cliente, r.tipo_maquinaria]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(term));
     });
   }, [rooms, area, search]);
 
-  const loads = useMemo(() => {
-    const people = candidates.filter(
-      (c) => selectedIds.includes(c.id) || rooms.some((r) => r.asignado_empleado_id === c.id)
-    );
-    return personLoads(rooms, people);
-  }, [candidates, selectedIds, rooms]);
-
-  const peopleWithLoad = useMemo(
-    () =>
-      candidates.map((c) => {
-        const l = loads.find((x) => x.id === c.id);
-        return { ...c, salas: l?.salas || 0, peso: l?.peso || 0 };
-      }),
-    [candidates, loads]
-  );
+  const peopleWithLoad = useMemo(() => {
+    const result = {};
+    Object.keys(WORKLOAD_MODULES).forEach((key) => {
+      const cfg = WORKLOAD_MODULES[key];
+      const people = candidates[key].filter(
+        (c) => selected[key].includes(c.id) || rooms.some((r) => r[cfg.idField] === c.id)
+      );
+      result[key] = personLoads(rooms, people, key);
+    });
+    return result;
+  }, [candidates, selected, rooms]);
 
   const patchRoom = async (id, changes) => {
     setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, ...changes } : r)));
@@ -84,7 +93,7 @@ export default function RoomWorkloadConfigurator() {
     setRooms((prev) => prev.filter((r) => r.id !== room.id));
   };
 
-  const applyAssignments = async (assignments, label) => {
+  const applyAssignments = async (key, assignments, label) => {
     if (!assignments.length) return;
     setBusy(true);
     await base44.entities.WorkloadRoom.bulkUpdate(assignments);
@@ -98,22 +107,27 @@ export default function RoomWorkloadConfigurator() {
     toast({ title: label });
   };
 
-  const distribute = (mode) => {
-    const people = peopleWithLoad.filter((p) => selectedIds.includes(p.id));
+  const distribute = (key, mode) => {
+    const people = peopleWithLoad[key].filter((p) => selected[key].includes(p.id));
     if (!people.length) {
       toast({ title: "Incluye al menos una persona en el reparto", variant: "destructive" });
       return;
     }
     applyAssignments(
-      distributeRooms(filteredRooms, people, mode),
-      mode === "peso" ? "Reparto equilibrado por peso" : "Reparto por número de salas"
+      key,
+      distributeRooms(filteredRooms, people, mode, key),
+      `${mode === "peso" ? "Reparto por peso" : "Reparto por nº de salas"} · ${WORKLOAD_MODULES[key].label}`
     );
   };
 
-  const clear = () => applyAssignments(clearAssignments(filteredRooms), "Asignaciones borradas");
+  const clear = (key) =>
+    applyAssignments(key, clearAssignments(filteredRooms, key), `Asignaciones de ${WORKLOAD_MODULES[key].label.toLowerCase()} borradas`);
 
-  const togglePerson = (id) =>
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const togglePerson = (key, id) =>
+    setSelected((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(id) ? prev[key].filter((x) => x !== id) : [...prev[key], id],
+    }));
 
   if (loading) {
     return (
@@ -128,62 +142,51 @@ export default function RoomWorkloadConfigurator() {
       <div>
         <h1 className="text-xl font-bold text-slate-900">Configurador de Asignación de Salas</h1>
         <p className="text-sm text-slate-500">
-          Prioriza las salas por carga de trabajo y reparte de forma equitativa entre mantenimiento y jefes de turno.
-          El reparto se aplica a las salas del filtro actual ({filteredRooms.length}).
+          Prioriza las salas por carga de trabajo y reparte de forma equitativa. El reparto se aplica a las salas del
+          filtro actual ({filteredRooms.length}) y todos los cambios se guardan automáticamente.
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <WorkloadRoomTable
-          rooms={filteredRooms}
-          areas={areas}
-          area={area}
-          onAreaChange={setArea}
-          search={search}
-          onSearchChange={setSearch}
-          candidates={candidates}
-          onPatch={patchRoom}
-          onAdd={addRoom}
-          onDelete={deleteRoom}
-        />
+      <Tabs value={moduleKey} onValueChange={setModuleKey}>
+        <TabsList>
+          <TabsTrigger value="produccion">Módulo Producción</TabsTrigger>
+          <TabsTrigger value="mantenimiento">Módulo Mantenimiento</TabsTrigger>
+        </TabsList>
 
-        <div className="space-y-4">
-          <WorkloadPeoplePanel
-            people={peopleWithLoad}
-            selectedIds={selectedIds}
-            onToggle={togglePerson}
-            onSelectAll={() => setSelectedIds(candidates.map((c) => c.id))}
-            onSelectNone={() => setSelectedIds([])}
-            roleFilter={roleFilter}
-            onRoleFilter={setRoleFilter}
-            search={peopleSearch}
-            onSearchChange={setPeopleSearch}
-          />
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">3 · Reparto automático</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full justify-start" disabled={busy} onClick={() => distribute("peso")}>
-                <Scale className="mr-2 h-4 w-4" /> Repartir por peso equilibrado
-              </Button>
-              <Button className="w-full justify-start" variant="outline" disabled={busy} onClick={() => distribute("numero")}>
-                <Hash className="mr-2 h-4 w-4" /> Repartir por nº de salas
-              </Button>
-              <Button className="w-full justify-start text-red-600" variant="ghost" disabled={busy} onClick={clear}>
-                <Eraser className="mr-2 h-4 w-4" /> Limpiar asignaciones
-              </Button>
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                <b>Por peso:</b> equilibra la suma de pesos (Alta=3 · Media=2 · Baja=1).<br />
-                <b>Por número:</b> equilibra la cantidad de salas por persona.
-              </p>
-            </CardContent>
-          </Card>
-
-          <WorkloadBalancePanel loads={loads} />
-        </div>
-      </div>
+        {Object.values(WORKLOAD_MODULES).map((cfg) => (
+          <TabsContent key={cfg.key} value={cfg.key} className="mt-4">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+              <WorkloadRoomTable
+                rooms={filteredRooms}
+                areas={areas}
+                area={area}
+                onAreaChange={setArea}
+                search={search}
+                onSearchChange={setSearch}
+                candidates={candidates[cfg.key]}
+                moduleKey={cfg.key}
+                onPatch={patchRoom}
+                onAdd={addRoom}
+                onDelete={deleteRoom}
+              />
+              <WorkloadModulePanel
+                cfg={cfg}
+                people={peopleWithLoad[cfg.key]}
+                loads={peopleWithLoad[cfg.key]}
+                selectedIds={selected[cfg.key]}
+                onToggle={(id) => togglePerson(cfg.key, id)}
+                onSelectAll={() => setSelected((prev) => ({ ...prev, [cfg.key]: candidates[cfg.key].map((c) => c.id) }))}
+                onSelectNone={() => setSelected((prev) => ({ ...prev, [cfg.key]: [] }))}
+                search={peopleSearch}
+                onSearchChange={setPeopleSearch}
+                busy={busy}
+                onDistribute={(mode) => distribute(cfg.key, mode)}
+                onClear={() => clear(cfg.key)}
+              />
+            </div>
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

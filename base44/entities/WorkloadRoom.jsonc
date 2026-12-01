@@ -121,21 +121,21 @@
       "type": "string",
       "description": "Tipo de maquinaria instalada en la sala"
     },
-    "asignado_empleado_id": {
+    "produccion_asignado_id": {
       "type": "string",
-      "description": "ID del empleado responsable (mantenimiento o jefe de turno)"
+      "description": "ID del jefe de turno de producci\u00f3n responsable"
     },
-    "asignado_nombre": {
+    "produccion_asignado_nombre": {
       "type": "string",
-      "description": "Nombre del responsable (desnormalizado)"
+      "description": "Nombre del jefe de turno de producci\u00f3n (desnormalizado)"
     },
-    "asignado_rol": {
+    "mantenimiento_asignado_id": {
       "type": "string",
-      "enum": [
-        "Mantenimiento",
-        "Jefe de turno"
-      ],
-      "description": "Colectivo del responsable asignado"
+      "description": "ID del t\u00e9cnico de mantenimiento responsable"
+    },
+    "mantenimiento_asignado_nombre": {
+      "type": "string",
+      "description": "Nombre del t\u00e9cnico de mantenimiento (desnormalizado)"
     },
     "notas": {
       "type": "string"

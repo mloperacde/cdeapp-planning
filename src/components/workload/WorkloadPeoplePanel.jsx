@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
-import { ROLES } from "@/utils/workloadBalance";
 
 export default function WorkloadPeoplePanel({
   people,
@@ -11,15 +10,12 @@ export default function WorkloadPeoplePanel({
   onToggle,
   onSelectAll,
   onSelectNone,
-  roleFilter,
-  onRoleFilter,
   search,
   onSearchChange,
+  subtitle,
 }) {
   const visible = people.filter(
-    (p) =>
-      (roleFilter === "all" || p.rol === roleFilter) &&
-      (!search.trim() || p.nombre.toLowerCase().includes(search.trim().toLowerCase()))
+    (p) => !search.trim() || p.nombre.toLowerCase().includes(search.trim().toLowerCase())
   );
 
   return (
@@ -28,19 +24,7 @@ export default function WorkloadPeoplePanel({
         <CardTitle className="text-base">2 · Personas para el reparto</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-xs text-slate-500">
-          Cargadas de la estructura organizativa: técnicos de mantenimiento y jefes de turno en alta.
-        </p>
-        <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant={roleFilter === "all" ? "default" : "outline"} onClick={() => onRoleFilter("all")}>
-            Todos
-          </Button>
-          {ROLES.map((r) => (
-            <Button key={r} size="sm" variant={roleFilter === r ? "default" : "outline"} onClick={() => onRoleFilter(r)}>
-              {r}
-            </Button>
-          ))}
-        </div>
+        <p className="text-xs text-slate-500">{subtitle}</p>
         <div className="relative">
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" />
           <Input
@@ -67,7 +51,7 @@ export default function WorkloadPeoplePanel({
               <Checkbox checked={selectedIds.includes(p.id)} onCheckedChange={() => onToggle(p.id)} />
               <span className="flex-1 min-w-0">
                 <span className="block truncate text-sm font-medium text-slate-800">{p.nombre}</span>
-                <span className="text-[11px] text-slate-500">{p.rol}</span>
+                <span className="text-[11px] text-slate-500">{p.detalle}</span>
               </span>
               <span className="text-[11px] text-slate-500 whitespace-nowrap">
                 {p.salas} salas · {p.peso} pts
@@ -75,7 +59,7 @@ export default function WorkloadPeoplePanel({
             </label>
           ))}
           {visible.length === 0 && (
-            <div className="px-3 py-6 text-center text-xs text-slate-500">Sin personas para este filtro.</div>
+            <div className="px-3 py-6 text-center text-xs text-slate-500">Sin personas para este módulo.</div>
           )}
         </div>
       </CardContent>

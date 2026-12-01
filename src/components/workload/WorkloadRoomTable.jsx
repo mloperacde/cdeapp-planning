@@ -4,11 +4,24 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, Plus } from "lucide-react";
 import WorkloadRoomRow from "./WorkloadRoomRow";
-import { summarizeRooms } from "@/utils/workloadBalance";
+import { summarizeRooms, WORKLOAD_MODULES } from "@/utils/workloadBalance";
 
-export default function WorkloadRoomTable({ rooms, areas, area, onAreaChange, search, onSearchChange, candidates, onPatch, onAdd, onDelete }) {
+export default function WorkloadRoomTable({
+  rooms,
+  areas,
+  area,
+  onAreaChange,
+  search,
+  onSearchChange,
+  candidates,
+  moduleKey,
+  onPatch,
+  onAdd,
+  onDelete,
+}) {
   const [nueva, setNueva] = useState({ codigo: "", area: "", prioridad: "Media" });
-  const resumen = summarizeRooms(rooms);
+  const resumen = summarizeRooms(rooms, moduleKey);
+  const cfg = WORKLOAD_MODULES[moduleKey];
 
   const add = () => {
     if (!nueva.codigo.trim() || !nueva.area.trim()) return;
@@ -20,9 +33,10 @@ export default function WorkloadRoomTable({ rooms, areas, area, onAreaChange, se
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex flex-wrap items-center justify-between gap-2">
-          <span>1 · Prioridad de salas</span>
+          <span>1 · Salas y prioridad</span>
           <span className="text-xs font-normal text-slate-500">
-            {resumen.total} salas · {resumen.asignadas} asignadas · {resumen.pendientes} pendientes · carga total {resumen.pesoTotal}
+            {resumen.total} salas · {resumen.asignadas} con {cfg.label.toLowerCase()} · {resumen.pendientes} pendientes · carga total{" "}
+            {resumen.pesoTotal}
           </span>
         </CardTitle>
       </CardHeader>
@@ -59,7 +73,7 @@ export default function WorkloadRoomTable({ rooms, areas, area, onAreaChange, se
                 <th className="px-3 py-2 text-left">Peso</th>
                 <th className="px-3 py-2 text-left">Cliente</th>
                 <th className="px-3 py-2 text-left">Tipo de maquinaria</th>
-                <th className="px-3 py-2 text-left">Asignada a</th>
+                <th className="px-3 py-2 text-left">{cfg.label}</th>
                 <th className="px-2 py-2" />
               </tr>
             </thead>
@@ -69,6 +83,7 @@ export default function WorkloadRoomTable({ rooms, areas, area, onAreaChange, se
                   key={room.id}
                   room={room}
                   candidates={candidates}
+                  moduleKey={moduleKey}
                   onPatch={onPatch}
                   onDelete={onDelete}
                 />
