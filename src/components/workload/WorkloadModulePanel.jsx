@@ -29,6 +29,7 @@ export default function WorkloadModulePanel({
         search={search}
         onSearchChange={onSearchChange}
         subtitle={cfg.subtitle}
+        grupoLabel={cfg.groupLabel}
       />
 
       <Card>
@@ -46,13 +47,13 @@ export default function WorkloadModulePanel({
             <Eraser className="mr-2 h-4 w-4" /> Limpiar asignaciones
           </Button>
           <p className="text-[11px] leading-relaxed text-slate-500">
-            <b>Por peso y zona:</b> equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de áreas posible, para supervisar zonas contiguas y no dispersas.<br />
+            <b>Por peso y zona:</b> {cfg.help}<br />
             <b>Por número:</b> equilibra solo la cantidad de salas por persona.
           </p>
         </CardContent>
       </Card>
 
-      <WorkloadBalancePanel loads={loads} />
+      <WorkloadBalancePanel loads={loads} grupoLabel={cfg.groupLabel} />
     </div>
   );
 }

@@ -16,6 +16,9 @@ export const WORKLOAD_MODULES = {
     subtitle: "Jefes de turno de producción (resto de jefes excluidos)",
     idField: "produccion_asignado_id",
     nameField: "produccion_asignado_nombre",
+    groupBy: (room) => room.area,
+    groupLabel: "zonas",
+    help: "equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de áreas posible, para supervisar zonas contiguas y no dispersas.",
     match: (e) => e.departamento === "PRODUCCIÓN" && /JEFE DE TURNO/i.test(e.puesto || ""),
   },
   mantenimiento: {
@@ -24,6 +27,9 @@ export const WORKLOAD_MODULES = {
     subtitle: "Personal de mantenimiento (excepto mantenimiento instalaciones)",
     idField: "mantenimiento_asignado_id",
     nameField: "mantenimiento_asignado_nombre",
+    groupBy: (room) => `${room.area} · ${room.tipo_maquinaria || "Sin tipo"}`,
+    groupLabel: "zonas y tipos",
+    help: "equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de zonas y tipos de máquina posible, para que cada técnico se especialice en las máquinas de sus zonas.",
     match: (e) => e.departamento === "MANTENIMIENTO" && !/INSTALACION/i.test(e.puesto || ""),
   },
 };
@@ -49,7 +55,8 @@ export function buildCandidates(employees = [], moduleKey = "produccion") {
 }
 
 export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
-  const idField = WORKLOAD_MODULES[moduleKey].idField;
+  const cfg = WORKLOAD_MODULES[moduleKey];
+  const idField = cfg.idField;
   return people.map((p) => {
     const mine = rooms.filter((r) => r[idField] === p.id);
     return {
@@ -57,6 +64,8 @@ export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
       salas: mine.length,
       peso: mine.reduce((acc, r) => acc + weightOf(r), 0),
       zonas: new Set(mine.map((r) => r.area)).size,
+      grupos: new Set(mine.map((r) => cfg.groupBy(r))).size,
+      tipos: new Set(mine.map((r) => r.tipo_maquinaria).filter(Boolean)).size,
     };
   });
 }
@@ -66,12 +75,14 @@ const byWeightDesc = (a, b) => weightOf(b) - weightOf(a) || String(a.codigo).loc
 
 /**
  * Reparto automático de las salas indicadas entre las personas indicadas.
- * modo "peso"   → equilibra la carga y concentra a cada persona en las mínimas áreas posible
+ * modo "peso"   → equilibra la carga y concentra a cada persona en los mínimos grupos
+ *                 (áreas en producción; zonas + tipo de máquina en mantenimiento)
  * modo "numero" → equilibra el número de salas
  */
 export function distributeRooms(rooms = [], people = [], mode = "peso", moduleKey = "produccion") {
   if (!people.length) return [];
-  const { idField, nameField } = WORKLOAD_MODULES[moduleKey];
+  const cfg = WORKLOAD_MODULES[moduleKey];
+  const { idField, nameField, groupBy } = cfg;
 
   if (mode === "numero") {
     const ordered = [...rooms].sort(byWeightDesc);
@@ -81,35 +92,35 @@ export function distributeRooms(rooms = [], people = [], mode = "peso", moduleKe
     });
   }
 
-  // Agrupamos por área: primero las áreas de mayor carga
-  const byArea = new Map();
-  rooms.forEach((r) => {
-    const area = r.area || "Sin área";
-    if (!byArea.has(area)) byArea.set(area, []);
-    byArea.get(area).push(r);
+  // Agrupamos por zona (y tipo de máquina en mantenimiento): primero los grupos de mayor carga
+  const groups = new Map();
+  rooms.forEach((room) => {
+    const key = groupBy(room) || "Sin zona";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(room);
   });
-  const orderedAreas = [...byArea.entries()].sort((a, b) => totalWeight(b[1]) - totalWeight(a[1]));
+  const orderedGroups = [...groups.entries()].sort((a, b) => totalWeight(b[1]) - totalWeight(a[1]));
 
   const load = new Map(people.map((p) => [p.id, 0]));
-  const areasOf = new Map(people.map((p) => [p.id, new Set()]));
+  const groupsOf = new Map(people.map((p) => [p.id, new Set()]));
   const out = [];
 
-  orderedAreas.forEach(([area, areaRooms]) => {
-    [...areaRooms].sort(byWeightDesc).forEach((room) => {
+  orderedGroups.forEach(([groupKey, groupRooms]) => {
+    [...groupRooms].sort(byWeightDesc).forEach((room) => {
       const minLoad = Math.min(...people.map((p) => load.get(p.id)));
-      // Preferencia: quien ya cubre la zona y no se aleja demasiado de la carga mínima
-      const inArea = people.filter(
-        (p) => areasOf.get(p.id).has(area) && load.get(p.id) <= minLoad + AREA_TOLERANCE
+      // Preferencia: quien ya cubre ese grupo y no se aleja demasiado de la carga mínima
+      const inGroup = people.filter(
+        (p) => groupsOf.get(p.id).has(groupKey) && load.get(p.id) <= minLoad + AREA_TOLERANCE
       );
-      const pool = inArea.length ? inArea : people;
+      const pool = inGroup.length ? inGroup : people;
       const best = [...pool].sort(
         (a, b) =>
           load.get(a.id) - load.get(b.id) ||
-          areasOf.get(a.id).size - areasOf.get(b.id) ||
+          groupsOf.get(a.id).size - groupsOf.get(b.id).size ||
           a.nombre.localeCompare(b.nombre)
       )[0];
       load.set(best.id, load.get(best.id) + weightOf(room));
-      areasOf.get(best.id).add(area);
+      groupsOf.get(best.id).add(groupKey);
       out.push({ id: room.id, [idField]: best.id, [nameField]: best.nombre });
     });
   });

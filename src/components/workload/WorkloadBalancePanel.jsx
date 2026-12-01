@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default function WorkloadBalancePanel({ loads }) {
+export default function WorkloadBalancePanel({ loads, grupoLabel = "zonas" }) {
   const maxPeso = Math.max(...loads.map((l) => l.peso), 1);
   const minPeso = loads.length ? Math.min(...loads.map((l) => l.peso)) : 0;
   const dif = loads.length ? maxPeso - minPeso : 0;
-  const maxZonas = Math.max(...loads.map((l) => l.zonas || 0), 0);
+  const maxGrupos = Math.max(...loads.map((l) => l.grupos || 0), 0);
 
   return (
     <Card>
@@ -22,7 +22,7 @@ export default function WorkloadBalancePanel({ loads }) {
                   <div className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="truncate font-medium text-slate-700">{l.nombre}</span>
                     <span className="whitespace-nowrap text-slate-500">
-                      {l.salas} salas · {l.zonas} zonas · <b>{l.peso}</b> pts
+                      {l.salas} salas · {l.grupos} {grupoLabel} · <b>{l.peso}</b> pts
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded bg-slate-200">
@@ -36,7 +36,7 @@ export default function WorkloadBalancePanel({ loads }) {
               <b className={dif > 2 ? "text-red-600" : "text-green-700"}>{dif}</b>
               {dif <= 2 ? " · reparto aceptable" : " · considera reequilibrar"}
               <br />
-              Zonas por persona: máx <b>{maxZonas}</b>
+              {grupoLabel} por persona: máx <b>{maxGrupos}</b>
             </p>
           </>
         )}

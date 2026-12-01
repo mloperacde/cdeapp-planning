@@ -13,6 +13,7 @@ export default function WorkloadPeoplePanel({
   search,
   onSearchChange,
   subtitle,
+  grupoLabel = "zonas",
 }) {
   const visible = people.filter(
     (p) => !search.trim() || p.nombre.toLowerCase().includes(search.trim().toLowerCase())
@@ -54,7 +55,7 @@ export default function WorkloadPeoplePanel({
                 <span className="text-[11px] text-slate-500">{p.detalle}</span>
               </span>
               <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                {p.salas} salas · {p.zonas} zonas · {p.peso} pts
+                {p.salas} salas · {p.grupos} {grupoLabel} · {p.peso} pts
               </span>
             </label>
           ))}
