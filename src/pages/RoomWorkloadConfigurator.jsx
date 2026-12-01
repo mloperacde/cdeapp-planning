@@ -8,12 +8,15 @@ import WorkloadModulePanel from "@/components/workload/WorkloadModulePanel";
 import WorkloadShiftPreferences from "@/components/workload/WorkloadShiftPreferences";
 import WorkloadOrgChart from "@/components/workload/WorkloadOrgChart";
 import {
+  applyShiftPreferences,
   buildCandidates,
   clearAssignments,
   distributeRooms,
   machineTypeSummary,
+  moduleRooms as roomsForModule,
   moduleTotals as computeModuleTotals,
   personLoads,
+  vacantSlots,
   WORKLOAD_MODULES,
 } from "@/utils/workloadBalance";
 
@@ -28,15 +31,27 @@ export default function RoomWorkloadConfigurator() {
   const [search, setSearch] = useState("");
   const [peopleSearch, setPeopleSearch] = useState("");
   const [selected, setSelected] = useState({ produccion: [], mantenimiento: [] });
+  const [prefs, setPrefs] = useState({});
+  const [prefsRecordId, setPrefsRecordId] = useState(null);
 
   useEffect(() => {
     (async () => {
-      const [roomList, empList] = await Promise.all([
+      const [roomList, empList, prefRecords] = await Promise.all([
         base44.entities.WorkloadRoom.list("orden", 500),
         base44.entities.EmployeeMasterDatabase.list(undefined, 2000),
+        base44.entities.AppConfig.filter({ config_key: "workload_maintenance_preferences" }),
       ]);
       setRooms(roomList || []);
       setEmployees(empList || []);
+      const prefRecord = (prefRecords || [])[0];
+      if (prefRecord) {
+        setPrefsRecordId(prefRecord.id);
+        try {
+          setPrefs(JSON.parse(prefRecord.value || "{}"));
+        } catch {
+          setPrefs({});
+        }
+      }
       setLoading(false);
     })();
   }, []);
@@ -82,19 +97,65 @@ export default function RoomWorkloadConfigurator() {
     return result;
   }, [candidates, selected, rooms]);
 
+  // Salas de cada módulo (las de limpieza no entran en producción)
+  const moduleRooms = useMemo(
+    () => ({
+      produccion: roomsForModule(filteredRooms, "produccion"),
+      mantenimiento: roomsForModule(filteredRooms, "mantenimiento"),
+    }),
+    [filteredRooms]
+  );
+
   const moduleTotals = useMemo(
     () => ({
-      produccion: computeModuleTotals(rooms, "produccion"),
-      mantenimiento: computeModuleTotals(rooms, "mantenimiento"),
+      produccion: computeModuleTotals(roomsForModule(rooms, "produccion"), "produccion"),
+      mantenimiento: computeModuleTotals(roomsForModule(rooms, "mantenimiento"), "mantenimiento"),
     }),
     [rooms]
   );
+
+  const savePrefs = async (next) => {
+    setPrefs(next);
+    const value = JSON.stringify(next);
+    if (prefsRecordId) {
+      await base44.entities.AppConfig.update(prefsRecordId, { value });
+      return;
+    }
+    const created = await base44.entities.AppConfig.create({
+      config_key: "workload_maintenance_preferences",
+      value,
+    });
+    setPrefsRecordId(created.id);
+  };
+
+  const vacantMaintenance = useMemo(
+    () => vacantSlots(roomsForModule(rooms, "mantenimiento"), prefs, "mantenimiento"),
+    [rooms, prefs]
+  );
+
+  const applyPreferences = () => {
+    const updates = applyShiftPreferences(
+      roomsForModule(rooms, "mantenimiento"),
+      WORKLOAD_MODULES.mantenimiento.shifts,
+      prefs,
+      candidates.mantenimiento
+    );
+    if (!updates.length) {
+      toast({ title: "Selecciona al menos una persona en las preferencias por turno", variant: "destructive" });
+      return;
+    }
+    applyAssignments("mantenimiento", updates, "Configuración por turno aplicada a las salas");
+  };
 
   // Supuesto de producción: los jefes actuales en un turno y 3 puestos vacantes en el otro con el mismo reparto
   const orgChartLoads = useMemo(() => {
     const result = {};
     Object.keys(WORKLOAD_MODULES).forEach((key) => {
       const loads = peopleWithLoad[key];
+      if (key === "mantenimiento") {
+        result[key] = [...loads, ...vacantMaintenance];
+        return;
+      }
       if (key !== "produccion") {
         result[key] = loads;
         return;
@@ -113,7 +174,7 @@ export default function RoomWorkloadConfigurator() {
       result[key] = [...turno1, ...vacantes];
     });
     return result;
-  }, [peopleWithLoad]);
+  }, [peopleWithLoad, vacantMaintenance]);
 
   const machineTypeRows = useMemo(
     () => machineTypeSummary(rooms, peopleWithLoad.mantenimiento, "mantenimiento"),
@@ -158,13 +219,13 @@ export default function RoomWorkloadConfigurator() {
     }
     applyAssignments(
       key,
-      distributeRooms(filteredRooms, people, mode, key),
+      distributeRooms(moduleRooms[key], people, mode, key),
       `${mode === "peso" ? "Reparto por peso" : "Reparto por nº de salas"} · ${WORKLOAD_MODULES[key].label}`
     );
   };
 
   const clear = (key) =>
-    applyAssignments(key, clearAssignments(filteredRooms, key), `Asignaciones de ${WORKLOAD_MODULES[key].label.toLowerCase()} borradas`);
+    applyAssignments(key, clearAssignments(moduleRooms[key], key), `Asignaciones de ${WORKLOAD_MODULES[key].label.toLowerCase()} borradas`);
 
   const togglePerson = (key, id) =>
     setSelected((prev) => ({
@@ -186,7 +247,7 @@ export default function RoomWorkloadConfigurator() {
         <h1 className="text-xl font-bold text-slate-900">Configurador de Asignación de Salas</h1>
         <p className="text-sm text-slate-500">
           Prioriza las salas por carga de trabajo y reparte de forma equitativa. El reparto se aplica a las salas del
-          filtro actual ({filteredRooms.length}) y todos los cambios se guardan automáticamente.
+          filtro actual ({moduleRooms[moduleKey].length}) y todos los cambios se guardan automáticamente.
         </p>
       </div>
 
@@ -202,14 +263,16 @@ export default function RoomWorkloadConfigurator() {
               <WorkloadShiftPreferences
                 shifts={cfg.shifts}
                 candidates={candidates[cfg.key]}
-                rooms={filteredRooms}
+                prefs={prefs}
+                roomsCount={moduleRooms[cfg.key].length}
                 busy={busy}
-                onSave={(updates, label) => applyAssignments(cfg.key, updates, label)}
+                onChange={savePrefs}
+                onApply={applyPreferences}
               />
             )}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
               <WorkloadRoomTable
-                rooms={filteredRooms}
+                rooms={moduleRooms[cfg.key]}
                 areas={areas}
                 area={area}
                 onAreaChange={setArea}

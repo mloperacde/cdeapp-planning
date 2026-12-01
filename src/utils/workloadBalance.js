@@ -19,6 +19,8 @@ export const WORKLOAD_MODULES = {
     groupBy: (room) => room.area,
     groupLabel: "zonas",
     help: "equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de áreas posible, para supervisar zonas contiguas y no dispersas.",
+    // Las salas de limpieza no forman parte del reparto de producción
+    eligible: (room) => !/LIMPIEZA/i.test(room.tipo_maquinaria || ""),
     match: (e) => e.departamento === "PRODUCCIÓN" && /JEFE DE TURNO/i.test(e.puesto || ""),
   },
   mantenimiento: {
@@ -43,6 +45,23 @@ export const WORKLOAD_MODULES = {
 };
 
 export const weightOf = (room) => PRIORITY_WEIGHTS[room?.prioridad] || PRIORITY_WEIGHTS.Media;
+
+/** Salas que entran en el reparto de un módulo */
+export const moduleRooms = (rooms = [], moduleKey = "produccion") => {
+  const { eligible } = WORKLOAD_MODULES[moduleKey];
+  return eligible ? rooms.filter(eligible) : rooms;
+};
+
+/** Encargos de mantenimiento por turno */
+export const MAINTENANCE_ROLES = [
+  { key: "limpieza", label: "Limpieza" },
+  { key: "bossar", label: "Bossar" },
+  { key: "perfect", label: "Perfect" },
+  { key: "frascos1", label: "Frascos 1" },
+  { key: "frascos2", label: "Frascos 2" },
+];
+
+export const VACANT_VALUE = "vacante";
 
 export function summarizeRooms(rooms = [], moduleKey = "produccion") {
   const idField = WORKLOAD_MODULES[moduleKey].idField;
@@ -173,6 +192,7 @@ export function normalizeMachineType(tipo) {
   if (s.includes("FRASCO")) return "FRASCOS";
   if (s.includes("BOSSAR")) return "BOSSAR";
   if (s.includes("PERFECT")) return "PERFECT";
+  if (s.includes("LIMPIEZA")) return "LIMPIEZAS";
   return s.trim() || "SIN TIPO";
 }
 
@@ -212,7 +232,9 @@ export function machineTypeSummary(rooms = [], people = [], moduleKey = "manteni
   return rows;
 }
 
-const ROLE_BY_TYPE = { BOSSAR: "bossar", PERFECT: "perfect" };
+const ROLE_BY_TYPE = { BOSSAR: "bossar", PERFECT: "perfect", LIMPIEZAS: "limpieza" };
+
+const roleOfRoom = (room) => ROLE_BY_TYPE[normalizeMachineType(room.tipo_maquinaria)];
 
 /**
  * Aplica las preferencias por turno a las salas: cada sala toma en su columna de turno
@@ -226,22 +248,28 @@ export function applyShiftPreferences(rooms = [], shifts = [], prefs = {}, candi
   shifts.forEach((shift) => {
     const pref = prefs[shift.key] || {};
     const set = (roomId, personId) => {
-      if (!personId) return;
       const u = updates.get(roomId);
       if (!u) return;
+      // Puesto vacante: la sala queda sin persona asignada en ese turno
+      if (personId === VACANT_VALUE) {
+        u[shift.idField] = "";
+        u[shift.nameField] = "";
+        return;
+      }
+      if (!personId) return;
       u[shift.idField] = personId;
       u[shift.nameField] = nameById.get(personId) || "";
     };
 
     rooms.forEach((room) => {
-      const role = ROLE_BY_TYPE[normalizeMachineType(room.tipo_maquinaria)];
-      if (role) set(room.id, pref[role]);
+      const role = roleOfRoom(room);
+      if (role && pref[role]) set(room.id, pref[role]);
     });
 
     const frascosPairs = [
       { role: "frascos1", id: pref.frascos1 },
       { role: "frascos2", id: pref.frascos2 },
-    ].filter((p) => p.id);
+    ].filter((p) => p.id && p.id !== VACANT_VALUE);
 
     if (frascosPairs.length === 1) {
       frascosRooms.forEach((room) => set(room.id, frascosPairs[0].id));
@@ -250,8 +278,40 @@ export function applyShiftPreferences(rooms = [], shifts = [], prefs = {}, candi
       distributeRooms(frascosRooms, people, "peso", "mantenimiento").forEach((a) =>
         set(a.id, a.mantenimiento_asignado_id)
       );
+    } else if (pref.frascos1 === VACANT_VALUE || pref.frascos2 === VACANT_VALUE) {
+      frascosRooms.forEach((room) => set(room.id, VACANT_VALUE));
     }
   });
 
   return [...updates.values()].filter((u) => Object.keys(u).length > 1);
+}
+
+/** Puestos vacantes marcados en las preferencias por turno (aparecen en el organigrama) */
+export function vacantSlots(rooms = [], prefs = {}, moduleKey = "mantenimiento") {
+  const cfg = WORKLOAD_MODULES[moduleKey];
+  const slots = [];
+  (cfg.shifts || []).forEach((shift) => {
+    const pref = prefs[shift.key] || {};
+    MAINTENANCE_ROLES.forEach((role) => {
+      if (pref[role.key] !== VACANT_VALUE) return;
+      const roleRooms = rooms.filter((r) =>
+        role.key.startsWith("frascos")
+          ? normalizeMachineType(r.tipo_maquinaria) === "FRASCOS"
+          : roleOfRoom(r) === role.key
+      );
+      slots.push({
+        id: `vacante-${shift.key}-${role.key}`,
+        nombre: `Vacante · ${role.label}`,
+        detalle: `${shift.label} · puesto por cubrir`,
+        turno: shift.label,
+        salas: roleRooms.length,
+        peso: roleRooms.reduce((acc, r) => acc + weightOf(r), 0),
+        salasLista: roleRooms.map((r) => r.codigo).filter(Boolean),
+        zonasLista: [],
+        tiposLista: [],
+        vacante: true,
+      });
+    });
+  });
+  return slots;
 }
