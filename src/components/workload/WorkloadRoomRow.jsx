@@ -78,6 +78,7 @@ export default function WorkloadRoomRow({ room, candidates, moduleKey, onPatch, 
           className="h-8 min-w-[140px] text-xs"
         />
       </td>
+      {!shifts?.length && (
       <td className="px-3 py-2">
         <Select
           value={assignedId || "none"}
@@ -104,6 +105,7 @@ export default function WorkloadRoomRow({ room, candidates, moduleKey, onPatch, 
           </SelectContent>
         </Select>
       </td>
+      )}
       {(shifts || []).map((s) => {
         const shiftId = room[s.idField] || "";
         const shiftName = room[s.nameField] || "";

@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WorkloadRoomTable from "@/components/workload/WorkloadRoomTable";
 import WorkloadModulePanel from "@/components/workload/WorkloadModulePanel";
+import WorkloadShiftPreferences from "@/components/workload/WorkloadShiftPreferences";
 import {
   buildCandidates,
   clearAssignments,
@@ -144,7 +145,7 @@ export default function RoomWorkloadConfigurator() {
   }
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4 p-4 md:p-6">
+    <div className="w-full space-y-4 p-4 md:p-6">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Configurador de Asignación de Salas</h1>
         <p className="text-sm text-slate-500">
@@ -160,7 +161,10 @@ export default function RoomWorkloadConfigurator() {
         </TabsList>
 
         {Object.values(WORKLOAD_MODULES).map((cfg) => (
-          <TabsContent key={cfg.key} value={cfg.key} className="mt-4">
+          <TabsContent key={cfg.key} value={cfg.key} className="mt-4 space-y-4">
+            {cfg.shifts?.length > 0 && (
+              <WorkloadShiftPreferences shifts={cfg.shifts} candidates={candidates[cfg.key]} />
+            )}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
               <WorkloadRoomTable
                 rooms={filteredRooms}
