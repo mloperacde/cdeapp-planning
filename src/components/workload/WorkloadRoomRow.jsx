@@ -20,7 +20,7 @@ const PRIORITY_BADGE = {
 export default function WorkloadRoomRow({ room, candidates, moduleKey, onPatch, onDelete }) {
   const [cliente, setCliente] = useState(room.cliente || "");
   const [tipo, setTipo] = useState(room.tipo_maquinaria || "");
-  const { idField, nameField, label } = WORKLOAD_MODULES[moduleKey];
+  const { idField, nameField, label, shifts } = WORKLOAD_MODULES[moduleKey];
   const assignedId = room[idField] || "";
   const assignedName = room[nameField] || "";
   const isMissing = assignedId && !candidates.some((c) => c.id === assignedId);
@@ -104,6 +104,40 @@ export default function WorkloadRoomRow({ room, candidates, moduleKey, onPatch, 
           </SelectContent>
         </Select>
       </td>
+      {(shifts || []).map((s) => {
+        const shiftId = room[s.idField] || "";
+        const shiftName = room[s.nameField] || "";
+        const options = candidates.filter((c) => (c.turno || "") === s.label);
+        const shiftMissing = shiftId && !options.some((c) => c.id === shiftId);
+        return (
+          <td key={s.key} className="px-3 py-2">
+            <Select
+              value={shiftId || "none"}
+              onValueChange={(v) => {
+                if (v === "none") {
+                  onPatch(room.id, { [s.idField]: "", [s.nameField]: "" });
+                  return;
+                }
+                const p = options.find((c) => c.id === v);
+                onPatch(room.id, { [s.idField]: v, [s.nameField]: p?.nombre || "" });
+              }}
+            >
+              <SelectTrigger className="h-8 w-[170px] text-xs">
+                <SelectValue placeholder={`Sin ${s.label.toLowerCase()}`} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— Sin asignar —</SelectItem>
+                {shiftMissing && <SelectItem value={shiftId}>{shiftName} (no disponible)</SelectItem>}
+                {options.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </td>
+        );
+      })}
       <td className="px-2 py-2 text-right">
         <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-600" onClick={() => onDelete(room)}>
           <Trash2 className="h-4 w-4" />

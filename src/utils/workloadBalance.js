@@ -30,6 +30,11 @@ export const WORKLOAD_MODULES = {
     groupBy: (room) => `${room.area} · ${room.tipo_maquinaria || "Sin tipo"}`,
     groupLabel: "zonas y tipos",
     help: "equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de zonas y tipos de máquina posible, para que cada técnico se especialice en las máquinas de sus zonas.",
+    // Una columna de asignación por turno en el asignador de salas
+    shifts: [
+      { key: "t1", label: "Turno 1", idField: "mantenimiento_t1_asignado_id", nameField: "mantenimiento_t1_asignado_nombre" },
+      { key: "t2", label: "Turno 2", idField: "mantenimiento_t2_asignado_id", nameField: "mantenimiento_t2_asignado_nombre" },
+    ],
     // El responsable del departamento no entra en el reparto (solo los operarios/técnicos)
     match: (e) =>
       e.departamento === "MANTENIMIENTO" &&

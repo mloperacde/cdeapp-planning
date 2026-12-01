@@ -74,6 +74,9 @@ export default function WorkloadRoomTable({
                 <th className="px-3 py-2 text-left">Cliente</th>
                 <th className="px-3 py-2 text-left">Tipo de maquinaria</th>
                 <th className="px-3 py-2 text-left">{cfg.label}</th>
+                {(cfg.shifts || []).map((s) => (
+                  <th key={s.key} className="px-3 py-2 text-left">{s.label}</th>
+                ))}
                 <th className="px-2 py-2" />
               </tr>
             </thead>
@@ -90,7 +93,7 @@ export default function WorkloadRoomTable({
               ))}
               {rooms.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={8 + (cfg.shifts || []).length} className="px-3 py-8 text-center text-sm text-slate-500">
                     No hay salas con este filtro.
                   </td>
                 </tr>

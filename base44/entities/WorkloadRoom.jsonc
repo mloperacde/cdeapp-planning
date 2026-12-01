@@ -137,6 +137,22 @@
       "type": "string",
       "description": "Nombre del t\u00e9cnico de mantenimiento (desnormalizado)"
     },
+    "mantenimiento_t1_asignado_id": {
+      "type": "string",
+      "description": "ID del operario de mantenimiento del Turno 1 asignado a la sala"
+    },
+    "mantenimiento_t1_asignado_nombre": {
+      "type": "string",
+      "description": "Nombre del operario de mantenimiento del Turno 1 (desnormalizado)"
+    },
+    "mantenimiento_t2_asignado_id": {
+      "type": "string",
+      "description": "ID del operario de mantenimiento del Turno 2 asignado a la sala"
+    },
+    "mantenimiento_t2_asignado_nombre": {
+      "type": "string",
+      "description": "Nombre del operario de mantenimiento del Turno 2 (desnormalizado)"
+    },
     "notas": {
       "type": "string"
     },
