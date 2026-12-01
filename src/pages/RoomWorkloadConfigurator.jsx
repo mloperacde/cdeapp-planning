@@ -9,6 +9,7 @@ import {
   buildCandidates,
   clearAssignments,
   distributeRooms,
+  machineTypeSummary,
   personLoads,
   WORKLOAD_MODULES,
 } from "@/utils/workloadBalance";
@@ -76,6 +77,11 @@ export default function RoomWorkloadConfigurator() {
     });
     return result;
   }, [candidates, selected, rooms]);
+
+  const machineTypeRows = useMemo(
+    () => machineTypeSummary(rooms, peopleWithLoad.mantenimiento, "mantenimiento"),
+    [rooms, peopleWithLoad]
+  );
 
   const patchRoom = async (id, changes) => {
     setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, ...changes } : r)));
@@ -182,6 +188,8 @@ export default function RoomWorkloadConfigurator() {
                 busy={busy}
                 onDistribute={(mode) => distribute(cfg.key, mode)}
                 onClear={() => clear(cfg.key)}
+                typeSummary={cfg.key === "mantenimiento" ? machineTypeRows : null}
+                includedCount={selected[cfg.key].length}
               />
             </div>
           </TabsContent>

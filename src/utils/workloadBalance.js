@@ -30,7 +30,10 @@ export const WORKLOAD_MODULES = {
     groupBy: (room) => `${room.area} · ${room.tipo_maquinaria || "Sin tipo"}`,
     groupLabel: "zonas y tipos",
     help: "equilibra la carga (Alta=3 · Media=2 · Baja=1) y concentra a cada persona en el menor número de zonas y tipos de máquina posible, para que cada técnico se especialice en las máquinas de sus zonas.",
-    match: (e) => e.departamento === "MANTENIMIENTO" && !/INSTALACION/i.test(e.puesto || ""),
+    // El responsable del departamento no entra en el reparto (solo los operarios/técnicos)
+    match: (e) =>
+      e.departamento === "MANTENIMIENTO" &&
+      !/INSTALACION|RESPONSABLE/i.test(e.puesto || ""),
   },
 };
 
@@ -50,8 +53,13 @@ export function buildCandidates(employees = [], moduleKey = "produccion") {
   return (employees || [])
     .filter((e) => (e.estado_empleado || "Alta") === "Alta")
     .filter(cfg.match)
-    .map((e) => ({ id: e.id, nombre: e.nombre || "", detalle: e.puesto || "" }))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+    .map((e) => ({
+      id: e.id,
+      nombre: e.nombre || "",
+      detalle: e.puesto || "",
+      turno: e.equipo || e.tipo_turno || "Sin turno",
+    }))
+    .sort((a, b) => a.turno.localeCompare(b.turno) || a.nombre.localeCompare(b.nombre));
 }
 
 export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
@@ -131,4 +139,51 @@ export function distributeRooms(rooms = [], people = [], mode = "peso", moduleKe
 export function clearAssignments(rooms = [], moduleKey = "produccion") {
   const { idField, nameField } = WORKLOAD_MODULES[moduleKey];
   return rooms.map((r) => ({ id: r.id, [idField]: "", [nameField]: "" }));
+}
+
+/** Estructura supuesta de mantenimiento: personas previstas por tipo de máquina */
+export const MAINTENANCE_STRUCTURE = [
+  { key: "LIMPIEZAS", label: "Limpiezas", previsto: 2, detalle: "1 persona por turno" },
+  { key: "BOSSAR", label: "Bossar", previsto: 1, detalle: "1 persona" },
+  { key: "PERFECT", label: "Perfect", previsto: 1, detalle: "1 persona" },
+  { key: "FRASCOS", label: "Frascos", previsto: 2, detalle: "2 personas" },
+];
+
+/** Normaliza el tipo de máquina de una sala (p. ej. "FRASCOS + CELO" → "FRASCOS") */
+export function normalizeMachineType(tipo) {
+  const s = String(tipo || "").toUpperCase();
+  if (s.includes("FRASCO")) return "FRASCOS";
+  if (s.includes("BOSSAR")) return "BOSSAR";
+  if (s.includes("PERFECT")) return "PERFECT";
+  return s.trim() || "SIN TIPO";
+}
+
+/** Resumen por tipo de máquina: salas, peso, personas asignadas y previstas */
+export function machineTypeSummary(rooms = [], people = [], moduleKey = "mantenimiento") {
+  const { idField, nameField } = WORKLOAD_MODULES[moduleKey];
+  const nameById = new Map(people.map((p) => [p.id, p.nombre]));
+
+  const groups = new Map();
+  rooms.forEach((room) => {
+    const key = normalizeMachineType(room.tipo_maquinaria);
+    if (!groups.has(key)) groups.set(key, { salas: 0, peso: 0, personas: new Set() });
+    const g = groups.get(key);
+    g.salas += 1;
+    g.peso += weightOf(room);
+    const assignedId = room[idField];
+    if (assignedId) g.personas.add(nameById.get(assignedId) || room[nameField] || "—");
+  });
+
+  const rows = MAINTENANCE_STRUCTURE.map((s) => {
+    const g = groups.get(s.key);
+    return { ...s, salas: g?.salas || 0, peso: g?.peso || 0, personas: [...(g?.personas || [])] };
+  });
+
+  // Tipos de máquina no contemplados en la estructura supuesta
+  groups.forEach((g, key) => {
+    if (MAINTENANCE_STRUCTURE.some((s) => s.key === key)) return;
+    rows.push({ key, label: key, previsto: 0, detalle: "Fuera de estructura", salas: g.salas, peso: g.peso, personas: [...g.personas] });
+  });
+
+  return rows;
 }

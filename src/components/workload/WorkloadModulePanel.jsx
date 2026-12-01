@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Eraser, Hash, Scale } from "lucide-react";
 import WorkloadPeoplePanel from "./WorkloadPeoplePanel";
 import WorkloadBalancePanel from "./WorkloadBalancePanel";
+import WorkloadMachineTypeSummary from "./WorkloadMachineTypeSummary";
 
 export default function WorkloadModulePanel({
   cfg,
@@ -17,6 +18,8 @@ export default function WorkloadModulePanel({
   busy,
   onDistribute,
   onClear,
+  typeSummary,
+  includedCount,
 }) {
   return (
     <div className="space-y-4">
@@ -30,6 +33,7 @@ export default function WorkloadModulePanel({
         onSearchChange={onSearchChange}
         subtitle={cfg.subtitle}
         grupoLabel={cfg.groupLabel}
+        groupByTurno={cfg.key === "mantenimiento"}
       />
 
       <Card>
@@ -54,6 +58,8 @@ export default function WorkloadModulePanel({
       </Card>
 
       <WorkloadBalancePanel loads={loads} grupoLabel={cfg.groupLabel} />
+
+      {typeSummary ? <WorkloadMachineTypeSummary rows={typeSummary} includedCount={includedCount} /> : null}
     </div>
   );
 }
