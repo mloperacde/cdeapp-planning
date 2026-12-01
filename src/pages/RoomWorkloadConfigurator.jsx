@@ -6,11 +6,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import WorkloadRoomTable from "@/components/workload/WorkloadRoomTable";
 import WorkloadModulePanel from "@/components/workload/WorkloadModulePanel";
 import WorkloadShiftPreferences from "@/components/workload/WorkloadShiftPreferences";
+import WorkloadOrgChart from "@/components/workload/WorkloadOrgChart";
 import {
   buildCandidates,
   clearAssignments,
   distributeRooms,
   machineTypeSummary,
+  moduleTotals as computeModuleTotals,
   personLoads,
   WORKLOAD_MODULES,
 } from "@/utils/workloadBalance";
@@ -71,13 +73,22 @@ export default function RoomWorkloadConfigurator() {
     const result = {};
     Object.keys(WORKLOAD_MODULES).forEach((key) => {
       const cfg = WORKLOAD_MODULES[key];
-      const people = candidates[key].filter(
-        (c) => selected[key].includes(c.id) || rooms.some((r) => r[cfg.idField] === c.id)
-      );
+      const fields = [cfg.idField, ...(cfg.shifts || []).map((s) => s.idField)];
+      const assignedIds = new Set();
+      rooms.forEach((r) => fields.forEach((f) => r[f] && assignedIds.add(r[f])));
+      const people = candidates[key].filter((c) => selected[key].includes(c.id) || assignedIds.has(c.id));
       result[key] = personLoads(rooms, people, key);
     });
     return result;
   }, [candidates, selected, rooms]);
+
+  const moduleTotals = useMemo(
+    () => ({
+      produccion: computeModuleTotals(rooms, "produccion"),
+      mantenimiento: computeModuleTotals(rooms, "mantenimiento"),
+    }),
+    [rooms]
+  );
 
   const machineTypeRows = useMemo(
     () => machineTypeSummary(rooms, peopleWithLoad.mantenimiento, "mantenimiento"),
@@ -202,6 +213,17 @@ export default function RoomWorkloadConfigurator() {
                 includedCount={selected[cfg.key].length}
               />
             </div>
+            <WorkloadOrgChart
+              label={cfg.label}
+              loads={peopleWithLoad[cfg.key]}
+              totals={{
+                personas: peopleWithLoad[cfg.key].length,
+                salas: moduleTotals[cfg.key].salas,
+                peso: moduleTotals[cfg.key].peso,
+              }}
+              chipKey={cfg.shifts?.length ? "tipos" : "zonas"}
+              pendientes={rooms.length - moduleTotals[cfg.key].salas}
+            />
           </TabsContent>
         ))}
       </Tabs>

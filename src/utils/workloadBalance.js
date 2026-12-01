@@ -67,11 +67,14 @@ export function buildCandidates(employees = [], moduleKey = "produccion") {
     .sort((a, b) => a.turno.localeCompare(b.turno) || a.nombre.localeCompare(b.nombre));
 }
 
+/** Campos de asignación del módulo (incluye una columna por turno cuando existen) */
+const assignmentFields = (cfg) => [cfg.idField, ...(cfg.shifts || []).map((s) => s.idField)];
+
 export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
   const cfg = WORKLOAD_MODULES[moduleKey];
-  const idField = cfg.idField;
+  const fields = assignmentFields(cfg);
   return people.map((p) => {
-    const mine = rooms.filter((r) => r[idField] === p.id);
+    const mine = rooms.filter((r) => fields.some((f) => r[f] === p.id));
     return {
       ...p,
       salas: mine.length,
@@ -79,8 +82,17 @@ export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
       zonas: new Set(mine.map((r) => r.area)).size,
       grupos: new Set(mine.map((r) => cfg.groupBy(r))).size,
       tipos: new Set(mine.map((r) => r.tipo_maquinaria).filter(Boolean)).size,
+      zonasLista: [...new Set(mine.map((r) => r.area).filter(Boolean))],
+      tiposLista: [...new Set(mine.map((r) => r.tipo_maquinaria).filter(Boolean))],
     };
   });
+}
+
+/** Totales del módulo: salas con alguna asignación y su carga */
+export function moduleTotals(rooms = [], moduleKey = "produccion") {
+  const fields = assignmentFields(WORKLOAD_MODULES[moduleKey]);
+  const assigned = rooms.filter((r) => fields.some((f) => r[f]));
+  return { salas: assigned.length, peso: assigned.reduce((acc, r) => acc + weightOf(r), 0) };
 }
 
 const totalWeight = (rooms = []) => rooms.reduce((acc, r) => acc + weightOf(r), 0);
