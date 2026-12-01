@@ -84,6 +84,7 @@ export function personLoads(rooms = [], people = [], moduleKey = "produccion") {
       tipos: new Set(mine.map((r) => r.tipo_maquinaria).filter(Boolean)).size,
       zonasLista: [...new Set(mine.map((r) => r.area).filter(Boolean))],
       tiposLista: [...new Set(mine.map((r) => r.tipo_maquinaria).filter(Boolean))],
+      salasLista: mine.map((r) => r.codigo).filter(Boolean),
     };
   });
 }
@@ -177,8 +178,10 @@ export function normalizeMachineType(tipo) {
 
 /** Resumen por tipo de máquina: salas, peso, personas asignadas y previstas */
 export function machineTypeSummary(rooms = [], people = [], moduleKey = "mantenimiento") {
-  const { idField, nameField } = WORKLOAD_MODULES[moduleKey];
-  const nameById = new Map(people.map((p) => [p.id, p.nombre]));
+  const cfg = WORKLOAD_MODULES[moduleKey];
+  const { idField, nameField } = cfg;
+  const shiftFields = (cfg.shifts || []).map((s) => s.idField);
+  const shiftNameFields = (cfg.shifts || []).map((s) => s.nameField);
 
   const groups = new Map();
   rooms.forEach((room) => {
@@ -187,8 +190,12 @@ export function machineTypeSummary(rooms = [], people = [], moduleKey = "manteni
     const g = groups.get(key);
     g.salas += 1;
     g.peso += weightOf(room);
-    const assignedId = room[idField];
-    if (assignedId) g.personas.add(nameById.get(assignedId) || room[nameField] || "—");
+    // Con columnas por turno, las personas salen de la asignación real de cada turno
+    const assignedNames = shiftFields.length
+      ? shiftNameFields.map((f) => room[f]).filter(Boolean)
+      : [room[nameField]].filter(Boolean);
+    if (!shiftFields.length && room[idField] && !assignedNames.length) assignedNames.push("—");
+    assignedNames.forEach((n) => g.personas.add(n));
   });
 
   const rows = MAINTENANCE_STRUCTURE.map((s) => {

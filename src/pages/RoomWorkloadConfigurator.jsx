@@ -90,6 +90,31 @@ export default function RoomWorkloadConfigurator() {
     [rooms]
   );
 
+  // Supuesto de producción: los jefes actuales en un turno y 3 puestos vacantes en el otro con el mismo reparto
+  const orgChartLoads = useMemo(() => {
+    const result = {};
+    Object.keys(WORKLOAD_MODULES).forEach((key) => {
+      const loads = peopleWithLoad[key];
+      if (key !== "produccion") {
+        result[key] = loads;
+        return;
+      }
+      const turno1 = loads.map((l) => ({ ...l, turno: "Turno 1" }));
+      const vacantes = loads
+        .filter((l) => l.salas > 0)
+        .map((l, i) => ({
+          ...l,
+          id: `vacante-${l.id}`,
+          nombre: `Vacante ${i + 1}`,
+          detalle: "Puesto vacante · mismo reparto",
+          turno: "Turno 2",
+          vacante: true,
+        }));
+      result[key] = [...turno1, ...vacantes];
+    });
+    return result;
+  }, [peopleWithLoad]);
+
   const machineTypeRows = useMemo(
     () => machineTypeSummary(rooms, peopleWithLoad.mantenimiento, "mantenimiento"),
     [rooms, peopleWithLoad]
@@ -215,9 +240,9 @@ export default function RoomWorkloadConfigurator() {
             </div>
             <WorkloadOrgChart
               label={cfg.label}
-              loads={peopleWithLoad[cfg.key]}
+              loads={orgChartLoads[cfg.key]}
               totals={{
-                personas: peopleWithLoad[cfg.key].length,
+                personas: orgChartLoads[cfg.key].length,
                 salas: moduleTotals[cfg.key].salas,
                 peso: moduleTotals[cfg.key].peso,
               }}

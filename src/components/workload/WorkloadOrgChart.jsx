@@ -39,8 +39,18 @@ export default function WorkloadOrgChart({ label, loads = [], totals, chipKey = 
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {list.map((p) => (
-                    <div key={p.id} className="rounded-md border bg-white p-2">
-                      <p className="truncate text-xs font-semibold text-slate-800">{p.nombre}</p>
+                    <div
+                      key={p.id}
+                      className={`rounded-md border p-2 ${p.vacante ? "border-dashed border-amber-300 bg-amber-50/50" : "bg-white"}`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="truncate text-xs font-semibold text-slate-800">{p.nombre}</p>
+                        {p.vacante && (
+                          <span className="flex-shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-amber-700">
+                            Vacante
+                          </span>
+                        )}
+                      </div>
                       <p className="truncate text-[10px] text-slate-500">{p.detalle}</p>
                       <div className="mt-1 flex items-center gap-1.5 text-[11px]">
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
@@ -50,6 +60,9 @@ export default function WorkloadOrgChart({ label, loads = [], totals, chipKey = 
                           {p.peso} pts
                         </span>
                       </div>
+                      <p className="mt-1 text-[10px] leading-snug text-slate-600">
+                        <b>Salas:</b> {(p.salasLista || []).join(", ") || "—"}
+                      </p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {chips(p).slice(0, 4).map((c) => (
                           <span key={c} className="rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-600">
