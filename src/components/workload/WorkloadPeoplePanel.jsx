@@ -54,7 +54,7 @@ export default function WorkloadPeoplePanel({
                 <span className="text-[11px] text-slate-500">{p.detalle}</span>
               </span>
               <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                {p.salas} salas · {p.peso} pts
+                {p.salas} salas · {p.zonas} zonas · {p.peso} pts
               </span>
             </label>
           ))}
