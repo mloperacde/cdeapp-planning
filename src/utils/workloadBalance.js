@@ -192,3 +192,47 @@ export function machineTypeSummary(rooms = [], people = [], moduleKey = "manteni
 
   return rows;
 }
+
+const ROLE_BY_TYPE = { BOSSAR: "bossar", PERFECT: "perfect" };
+
+/**
+ * Aplica las preferencias por turno a las salas: cada sala toma en su columna de turno
+ * a la persona preferente del tipo de máquina; los frascos se reparten entre Frascos 1 y 2.
+ */
+export function applyShiftPreferences(rooms = [], shifts = [], prefs = {}, candidates = []) {
+  const nameById = new Map(candidates.map((c) => [c.id, c.nombre]));
+  const frascosRooms = rooms.filter((r) => normalizeMachineType(r.tipo_maquinaria) === "FRASCOS");
+  const updates = new Map(rooms.map((r) => [r.id, { id: r.id }]));
+
+  shifts.forEach((shift) => {
+    const pref = prefs[shift.key] || {};
+    const set = (roomId, personId) => {
+      if (!personId) return;
+      const u = updates.get(roomId);
+      if (!u) return;
+      u[shift.idField] = personId;
+      u[shift.nameField] = nameById.get(personId) || "";
+    };
+
+    rooms.forEach((room) => {
+      const role = ROLE_BY_TYPE[normalizeMachineType(room.tipo_maquinaria)];
+      if (role) set(room.id, pref[role]);
+    });
+
+    const frascosPairs = [
+      { role: "frascos1", id: pref.frascos1 },
+      { role: "frascos2", id: pref.frascos2 },
+    ].filter((p) => p.id);
+
+    if (frascosPairs.length === 1) {
+      frascosRooms.forEach((room) => set(room.id, frascosPairs[0].id));
+    } else if (frascosPairs.length > 1) {
+      const people = frascosPairs.map((p) => ({ id: p.id, nombre: nameById.get(p.id) || "" }));
+      distributeRooms(frascosRooms, people, "peso", "mantenimiento").forEach((a) =>
+        set(a.id, a.mantenimiento_asignado_id)
+      );
+    }
+  });
+
+  return [...updates.values()].filter((u) => Object.keys(u).length > 1);
+}

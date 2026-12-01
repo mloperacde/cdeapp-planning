@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Loader2, Wand2 } from "lucide-react";
+import { toast } from "sonner";
+import { applyShiftPreferences } from "@/utils/workloadBalance";
 import {
   Select,
   SelectContent,
@@ -19,7 +23,7 @@ const ROLES = [
   { key: "frascos2", label: "Frascos 2" },
 ];
 
-export default function WorkloadShiftPreferences({ shifts = [], candidates = [] }) {
+export default function WorkloadShiftPreferences({ shifts = [], candidates = [], rooms = [], onSave, busy }) {
   const [prefs, setPrefs] = useState({});
   const [recordId, setRecordId] = useState(null);
 
@@ -56,6 +60,15 @@ export default function WorkloadShiftPreferences({ shifts = [], candidates = [] 
     save(next);
   };
 
+  const apply = () => {
+    const updates = applyShiftPreferences(rooms, shifts, prefs, candidates);
+    if (!updates.length) {
+      toast.error("Selecciona al menos una persona en las preferencias por turno");
+      return;
+    }
+    onSave(updates, "Configuración por turno aplicada a las salas");
+  };
+
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -90,6 +103,16 @@ export default function WorkloadShiftPreferences({ shifts = [], candidates = [] 
             </div>
           );
         })}
+        <div className="flex flex-col gap-2 border-t pt-3 lg:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            Se aplica a las {rooms.length} salas del filtro actual: cada sala toma en Turno 1 y Turno 2 al preferente de
+            su tipo de máquina, y los frascos se reparten entre Frascos 1 y Frascos 2.
+          </p>
+          <Button size="sm" className="h-8 flex-shrink-0" disabled={busy} onClick={apply}>
+            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Wand2 className="mr-1 h-4 w-4" />}
+            Aplicar a las salas
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

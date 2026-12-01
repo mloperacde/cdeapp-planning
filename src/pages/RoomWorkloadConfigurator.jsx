@@ -163,7 +163,13 @@ export default function RoomWorkloadConfigurator() {
         {Object.values(WORKLOAD_MODULES).map((cfg) => (
           <TabsContent key={cfg.key} value={cfg.key} className="mt-4 space-y-4">
             {cfg.shifts?.length > 0 && (
-              <WorkloadShiftPreferences shifts={cfg.shifts} candidates={candidates[cfg.key]} />
+              <WorkloadShiftPreferences
+                shifts={cfg.shifts}
+                candidates={candidates[cfg.key]}
+                rooms={filteredRooms}
+                busy={busy}
+                onSave={(updates, label) => applyAssignments(cfg.key, updates, label)}
+              />
             )}
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
               <WorkloadRoomTable
