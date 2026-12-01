@@ -1,0 +1,152 @@
+{
+  "name": "WorkloadRoom",
+  "type": "object",
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "Admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "rrhh"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "jefe_turno"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "shift_manager_production"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "shift_manager_maintenance"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "prod_supervisor"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "Admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "Admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "Admin"
+          }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "codigo": {
+      "type": "string",
+      "description": "C\u00f3digo o nombre de la sala (ej. 001A, 109C CH)"
+    },
+    "area": {
+      "type": "string",
+      "description": "\u00c1rea o zona de la planta a la que pertenece la sala"
+    },
+    "prioridad": {
+      "type": "string",
+      "enum": [
+        "Alta",
+        "Media",
+        "Baja"
+      ],
+      "enumColors": [
+        "red",
+        "yellow",
+        "green"
+      ],
+      "default": "Media",
+      "description": "Nivel de importancia de la sala (peso 3 / 2 / 1)"
+    },
+    "cliente": {
+      "type": "string",
+      "description": "Cliente para el que trabaja la sala"
+    },
+    "tipo_maquinaria": {
+      "type": "string",
+      "description": "Tipo de maquinaria instalada en la sala"
+    },
+    "asignado_empleado_id": {
+      "type": "string",
+      "description": "ID del empleado responsable (mantenimiento o jefe de turno)"
+    },
+    "asignado_nombre": {
+      "type": "string",
+      "description": "Nombre del responsable (desnormalizado)"
+    },
+    "asignado_rol": {
+      "type": "string",
+      "enum": [
+        "Mantenimiento",
+        "Jefe de turno"
+      ],
+      "description": "Colectivo del responsable asignado"
+    },
+    "notas": {
+      "type": "string"
+    },
+    "orden": {
+      "type": "number",
+      "description": "Orden de presentaci\u00f3n en el configurador"
+    }
+  },
+  "required": [
+    "codigo",
+    "area"
+  ]
+}

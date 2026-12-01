@@ -71,6 +71,7 @@ export const MENU_STRUCTURE = [
 
   // Planificación
   { name: 'Planning Producción', path: '/DailyProductionPlanningPage', icon: Factory, category: 'Planificación' },
+  { name: 'Configurador de Salas', path: '/RoomWorkloadConfigurator', icon: Building2, category: 'Planificación' },
   { name: 'Planificador Órdenes', path: '/ProductionPlanning', icon: Factory, category: 'Planificación' },
   { name: 'Importar Órdenes', path: '/OrderImport', icon: Database, category: 'Planificación' },
   { name: 'Agente Planificador IA', path: '/ProductionPlannerChat', icon: Sparkles, category: 'Planificación' },

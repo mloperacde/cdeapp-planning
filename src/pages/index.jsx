@@ -71,6 +71,7 @@ import CucoSyncDashboard from "./CucoSyncDashboard";
 import TechnicalReports from "./TechnicalReports";
 import TrainingManagement from "./TrainingManagement";
 import RoomLayoutManager from "./RoomLayoutManager";
+import RoomWorkloadConfigurator from "./RoomWorkloadConfigurator";
 import ProductionPlannerChat from "./ProductionPlannerChat";
 import InterventionConfigPage from "./InterventionConfigPage";
 import ManufacturingKiosk from "./ManufacturingKiosk";
@@ -330,6 +331,8 @@ function PagesContent() {
                 <Route path="/TechnicalReports" element={<TechnicalReports />} />
                 <Route path="/TrainingManagement" element={<TrainingManagement />} />
                 <Route path="/RoomLayoutManager" element={<RoomLayoutManager />} />
+                <Route path="/RoomWorkloadConfigurator" element={<RoomWorkloadConfigurator />} />
+                <Route path="/RoomWorkloadConfigurator" element={<RoomWorkloadConfigurator />} />
                 <Route path="/ProductionPlannerChat" element={<ProductionPlannerChat />} />
                 <Route path="/InterventionConfig" element={<InterventionConfigPage />} />
                 <Route path="/ManufacturingKiosk" element={<ManufacturingKiosk />} />
