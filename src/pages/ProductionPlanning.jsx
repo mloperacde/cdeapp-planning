@@ -87,19 +87,19 @@ export default function ProductionPlanningPage() {
       }
       const deduped = Array.from(byOrderNumber.values());
 
+      // Normaliza fechas de CDEApp a ISO conservando la hora (el Gantt y la carga
+      // por máquina posicionan los bloques por hora, no solo por día).
       const normDate = (val) => {
         if (!val) return null;
-        if (typeof val !== 'string') return String(val);
-        if (/^\d{4}-/.test(val)) return val;
-        if (val.includes('/')) {
-          const parts = val.split(' ')[0].split('/');
-          if (parts.length === 3) {
-            const [d, m, y] = parts;
-            if (!isNaN(d) && !isNaN(m) && !isNaN(y))
-              return `${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`;
-          }
+        const s = String(val).trim();
+        if (!s) return null;
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+        const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+        if (m) {
+          const [, d, mo, y, hh = '0', mi = '00', ss = '00'] = m;
+          return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}T${hh.padStart(2, '0')}:${mi}:${ss}`;
         }
-        return val;
+        return s;
       };
 
       return deduped.map(order => ({

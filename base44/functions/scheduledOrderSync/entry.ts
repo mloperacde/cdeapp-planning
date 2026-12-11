@@ -48,6 +48,51 @@ function parseMachineCode(machineName) {
   return null;
 }
 
+const normKey = (v) => String(v || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+// Normaliza fechas de CDEApp ("DD/MM/YYYY HH:mm", "DD/MM/YYYY", ISO) a ISO.
+// Es imprescindible conservar la hora: el Gantt y la carga por máquina la usan.
+function normalizeDate(val) {
+  if (val === undefined || val === null || val === '') return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (m) {
+    const [, dd, mm, yyyy, hh = '0', mi = '00', ss = '00'] = m;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}T${hh.padStart(2, '0')}:${mi}:${ss}`;
+  }
+  return s;
+}
+
+// Resuelve la máquina de una orden por nombre/código de la sala.
+function resolveMachineId(machineName, machineByCode, machineByName, machineByCodigoNorm) {
+  const name = normKey(machineName);
+  if (!name) return null;
+  // 1. Nombre exacto ("1SANI R V-TK-002 - REACTOR V-TK-002", "COSME MAN. COSM - ...")
+  if (machineByName.has(name)) return machineByName.get(name);
+  // 2. Código extraído ("108C 411 - FRASCOS 4B CH" → "411")
+  const code = parseMachineCode(machineName);
+  if (code) {
+    if (machineByCode.has(code)) return machineByCode.get(code);
+    const normCode = normKey(code);
+    if (machineByCodigoNorm.has(normCode)) return machineByCodigoNorm.get(normCode);
+  }
+  // 3. Código que aparece como palabra dentro del nombre
+  const tokens = new Set(name.split(/[^a-z0-9.\-]+/).filter(Boolean));
+  for (const [k, id] of machineByCodigoNorm) {
+    if (k.length >= 2 && tokens.has(k)) return id;
+  }
+  // 4. Descripción tras el guion contenida en el nombre de la máquina
+  const tail = name.split(' - ').slice(1).join(' - ').trim();
+  if (tail.length >= 4) {
+    for (const [k, id] of machineByName) {
+      if (k.includes(tail)) return id;
+    }
+  }
+  return null;
+}
+
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function retry(fn, retries = 4, baseDelay = 1000) {
@@ -109,8 +154,14 @@ Deno.serve(async (req) => {
       base44.asServiceRole.entities.MachineMasterDatabase.list('-created_date', 2000)
     );
     const machineByCode = new Map();
+    const machineByCodigoNorm = new Map();
+    const machineByName = new Map();
     for (const m of (machinesAll || [])) {
-      if (m.codigo_maquina) machineByCode.set(String(m.codigo_maquina).trim(), m.id);
+      if (m.codigo_maquina) {
+        machineByCode.set(String(m.codigo_maquina).trim(), m.id);
+        machineByCodigoNorm.set(normKey(m.codigo_maquina), m.id);
+      }
+      if (m.nombre) machineByName.set(normKey(m.nombre), m.id);
     }
     const unassignedMachine = machinesAll.find(m => m.codigo_maquina === 'ZZ-UNASSIGNED');
 
@@ -151,8 +202,7 @@ Deno.serve(async (req) => {
       seen.add(orderNumber);
 
       const machineName = String(raw['Sala / Máquina'] || '').trim();
-      const parsedCode = parseMachineCode(machineName);
-      let machineId = parsedCode ? (machineByCode.get(parsedCode) || null) : null;
+      let machineId = resolveMachineId(machineName, machineByCode, machineByName, machineByCodigoNorm);
       if (!machineId && unassignedMachine) machineId = unassignedMachine.id;
 
       const quantity = parseFloat(raw['Cantidad'] || 0) || 0;
@@ -168,8 +218,8 @@ Deno.serve(async (req) => {
         production_cadence: cadence,
         estimated_duration: (cadence > 0 && quantity > 0) ? Math.round((quantity / cadence) * 100) / 100 : null,
         priority: (raw['Prioridad'] !== undefined && raw['Prioridad'] !== null && raw['Prioridad'] !== '') ? (parseFloat(raw['Prioridad']) || 0) : 0,
-        start_date: raw['Fecha Inicio Limite'] || null,
-        committed_delivery_date: raw['Nueva Fecha Entrega'] || raw['Fecha Entrega'] || null,
+        start_date: normalizeDate(raw['Fecha Inicio Limite'] || raw['Fecha Inicio Modificada'] || raw['start_date']),
+        committed_delivery_date: normalizeDate(raw['Nueva Fecha Entrega'] || raw['Fecha Entrega'] || raw['committed_delivery_date']),
         status: raw['Estado'] || 'Pendiente',
         material_type: raw['Material'] || '',
         machine_location: machineName,
@@ -177,7 +227,7 @@ Deno.serve(async (req) => {
         customer_order_reference: String(raw['Su Pedido'] || '').trim(),
         missing_components_flag: !!(raw['Faltas'] && raw['Faltas'] !== 'No' && raw['Faltas'] !== ''),
         has_customer_delay_note: !!(raw['Motivo Retraso']),
-        planned_end_date: raw['Fecha Fin'] || null,
+        planned_end_date: normalizeDate(raw['Fecha Fin'] || raw['planned_end_date']),
         notes: raw['Observación'] || '',
       });
 
