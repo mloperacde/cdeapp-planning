@@ -6,7 +6,7 @@ import { addDays, format, isSameDay, isWeekend, isValid } from "date-fns";
 import { buildGanttRows, parsePlanningDate } from "@/components/planning/planningTimeline";
 import GanttOrderBlock from "@/components/planning/GanttOrderBlock";
 import { es } from "date-fns/locale";
-import { AlertCircle, CalendarClock, Users } from "lucide-react";
+import { CalendarClock, Users } from "lucide-react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 
 // Devuelve el nº de operarios requeridos para una orden:

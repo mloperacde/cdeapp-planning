@@ -1003,7 +1003,7 @@ export default function ProductionPlanningPage() {
                         </TabsList>
              </div>
              
-             <TabsContent value="personnel">
+             <TabsContent value="personnel" className="max-h-80 overflow-auto">
                 <ResourceForecast 
                   orders={filteredOrders}
                   employees={employees}
@@ -1012,7 +1012,7 @@ export default function ProductionPlanningPage() {
                 />
              </TabsContent>
              
-             <TabsContent value="machines">
+             <TabsContent value="machines" className="max-h-80 overflow-auto">
                  <MachineLoadGraph 
                     orders={filteredOrders}
                     machines={visibleMachines}
@@ -1020,7 +1020,7 @@ export default function ProductionPlanningPage() {
                  />
               </TabsContent>
 
-              <TabsContent value="balance">
+              <TabsContent value="balance" className="max-h-80 overflow-auto">
                 <MachineLoadBalance
                   orders={filteredOrders}
                   machines={visibleMachines}
