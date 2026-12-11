@@ -54,17 +54,36 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
     return dayList;
   }, [dateRange, holidays]);
 
+  // Límites del rango visible. Una orden solo se dibuja sobre el cronograma si
+  // solapa con estos días; el resto se lista en "Sin Programar" de su máquina.
+  const rangeBounds = useMemo(() => {
+    if (!dateRange?.start || !dateRange?.end) return null;
+    const start = new Date(dateRange.start);
+    const end = new Date(dateRange.end);
+    if (!isValid(start) || !isValid(end)) return null;
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }, [dateRange]);
+
   // Group + row-pack: orders with non-overlapping dates share the same row
   const machineRows = useMemo(() => {
     if (!Array.isArray(machines) || machines.length === 0) return [];
     const DAY_MS = 86400000;
+
+    const inRange = (order) => {
+      if (!rangeBounds) return true;
+      const start = parseDateES(order.start_date);
+      if (!start) return false;
+      const end = parseDateES(order.planned_end_date || order.committed_delivery_date) || start;
+      return start <= rangeBounds.end && end >= rangeBounds.start;
+    };
 
     return machines.map(machine => {
       const mId = String(machine.id);
       const machineOrders = orders.filter(o => o.machine_id && String(o.machine_id) === mId);
 
       const scheduled = machineOrders
-        .filter(o => o.start_date)
+        .filter(o => o.start_date && inRange(o))
         .sort((a, b) => {
           const dA = parseDateES(a.start_date), dB = parseDateES(b.start_date);
           if (dA - dB !== 0) return dA - dB;
@@ -74,7 +93,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
         });
 
       const backlog = machineOrders
-        .filter(o => !o.start_date)
+        .filter(o => !o.start_date || !inRange(o))
         .sort((a, b) => {
           const pA = a.priority === 0 ? 99 : (a.priority || 99);
           const pB = b.priority === 0 ? 99 : (b.priority || 99);
@@ -103,7 +122,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
         numRows: Math.max(1, rowEndTs.length),
       };
     });
-  }, [machines, orders]);
+  }, [machines, orders, rangeBounds]);
 
   const getPriorityColor = (priority) => {
     switch(priority) {
@@ -179,7 +198,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                       </div>
                       <Droppable droppableId={`backlog|${machine.id}`}>
                         {(provided) => (
-                          <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-1 min-h-[20px]">
+                          <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-1 min-h-[20px] max-h-40 overflow-y-auto pr-0.5">
                             {machine.backlog.map((order, index) => (
                               <Draggable key={order.id} draggableId={order.id} index={index}>
                                 {(provided, snapshot) => (

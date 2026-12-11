@@ -195,6 +195,24 @@ export default function ProductionPlanningPage() {
     return filtered.sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
   }, [workOrders, selectedMachine, selectedStatus, dateRange, showOnlyWithPriority]);
 
+  // Órdenes para el Gantt: mismas órdenes que el análisis pero SIN recortar por
+  // rango de fechas. Las que caen fuera del rango visible se muestran en la
+  // columna "Sin Programar" de su máquina, para no perder trabajo real
+  // (las órdenes de CDEApp suelen venir fechadas semanas atrás y siguen abiertas).
+  const ganttOrders = useMemo(() => {
+    return workOrders
+      .filter(order => {
+        if (selectedMachine !== "all" && String(order.machine_id) !== String(selectedMachine)) return false;
+        if (selectedStatus !== "all" && order.status !== selectedStatus) return false;
+        if (showOnlyWithPriority) {
+          const p = order.priority;
+          return p !== null && p !== undefined && p !== 0 && p !== '';
+        }
+        return true;
+      })
+      .sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
+  }, [workOrders, selectedMachine, selectedStatus, showOnlyWithPriority]);
+
   // Máquinas de envasado configuradas (las que tienen orden de visualización),
   // en el orden definido en Procesos. Las que no se configuraron (inventario
   // general: fabricación, agua, almacén...) no se muestran.
@@ -207,12 +225,12 @@ export default function ProductionPlanningPage() {
     if (selectedMachine !== "all") return machines.filter((m) => m.id === selectedMachine);
     // Si alguna orden apunta a una máquina no configurada, se añade al final
     // para no ocultar trabajo real.
-    const conOrdenes = new Set(filteredOrders.map((o) => String(o.machine_id)));
+    const conOrdenes = new Set(ganttOrders.map((o) => String(o.machine_id)));
     const extra = machines.filter(
       (m) => (m.orden_visualizacion === null || m.orden_visualizacion === undefined) && conOrdenes.has(String(m.id))
     );
     return extra.length ? [...configuredMachines, ...extra] : configuredMachines;
-  }, [machines, configuredMachines, selectedMachine, filteredOrders]);
+  }, [machines, configuredMachines, selectedMachine, ganttOrders]);
 
   const handleSyncCdeApp = async () => {
     setIsSyncing(true);
@@ -966,7 +984,7 @@ export default function ProductionPlanningPage() {
             
             <TabsContent value="gantt" className="flex-1 min-h-0 mt-2">
               <PlanningGantt 
-                orders={filteredOrders} 
+                orders={ganttOrders} 
                 machines={visibleMachines}
                 processes={processes}
                 dateRange={dateRange}
