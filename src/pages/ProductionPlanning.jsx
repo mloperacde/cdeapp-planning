@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Factory, Plus, RefreshCw, DownloadCloud, AlertCircle, Monitor } from "lucide-react";
 import { getMachineAlias } from "@/utils/machineAlias";
+import { getPlanningInterval } from "@/components/planning/planningTimeline";
 import { format, startOfWeek, endOfWeek, addDays, isWeekend } from "date-fns";
 import WorkOrderForm from "../components/planning/WorkOrderForm";
 import PlanningGantt from "../components/planning/PlanningGantt";
@@ -840,7 +841,7 @@ export default function ProductionPlanningPage() {
   };
 
   return (
-    <div className="h-full flex flex-col p-6 gap-6 bg-slate-50 dark:bg-slate-950 overflow-hidden">
+    <div className="min-h-full min-w-0 flex flex-col p-6 gap-6 bg-slate-50 dark:bg-slate-950">
       {/* Header Section Compact */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 shrink-0 bg-white dark:bg-slate-900 p-2 px-3 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="flex items-center gap-3">
@@ -989,7 +990,7 @@ export default function ProductionPlanningPage() {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-6">
+      <div className="flex min-w-0 shrink-0 flex-col gap-6">
         {/* Resource Analysis Tabs */}
         <div className="min-h-0 flex flex-col">
           <Tabs defaultValue="personnel" className="w-full">
@@ -1034,8 +1035,8 @@ export default function ProductionPlanningPage() {
         </div>
 
         {/* Main Planning View */}
-        <div className="min-h-0 flex flex-col">
-          <Tabs defaultValue="gantt" className="h-full flex flex-col">
+        <div className="min-w-0 flex flex-col">
+          <Tabs defaultValue="gantt" className="min-w-0 flex flex-col">
             <TabsList className="flex-shrink-0 w-fit">
               <TabsTrigger value="gantt" type="button">Vista Gantt</TabsTrigger>
               <TabsTrigger value="list" type="button">Vista Lista por Máquina</TabsTrigger>
@@ -1049,6 +1050,14 @@ export default function ProductionPlanningPage() {
                 dateRange={dateRange}
                 onEditOrder={handleEditOrder}
                 onOrderDrop={handleOrderDrop}
+                onFocusOrder={(order) => {
+                  const interval = getPlanningInterval(order);
+                  if (!interval) return;
+                  setDateRange({
+                    start: format(startOfWeek(interval.start, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
+                    end: format(endOfWeek(interval.end, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
+                  });
+                }}
                 holidays={holidays}
                 zoomLevel={ganttZoom}
               />
