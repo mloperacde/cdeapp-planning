@@ -284,14 +284,12 @@ export default function ProductionPlanningPage() {
 
   const visibleMachines = useMemo(() => {
     if (selectedMachine !== "all") return machines.filter((m) => m.id === selectedMachine);
-    // Si alguna orden apunta a una máquina no configurada, se añade al final
-    // para no ocultar trabajo real.
+    // Solo las máquinas con órdenes: así el cronograma y el tablero por máquina
+    // muestran exactamente el mismo conjunto (las máquinas sin trabajo no aportan
+    // nada y multiplican las filas del Gantt).
     const conOrdenes = new Set(ganttOrders.map((o) => String(o.machine_id)));
-    const extra = machines.filter(
-      (m) => (m.orden_visualizacion === null || m.orden_visualizacion === undefined) && conOrdenes.has(String(m.id))
-    );
-    return extra.length ? [...configuredMachines, ...extra] : configuredMachines;
-  }, [machines, configuredMachines, selectedMachine, ganttOrders]);
+    return machines.filter((m) => conOrdenes.has(String(m.id)));
+  }, [machines, selectedMachine, ganttOrders]);
 
   const handleSyncCdeApp = async () => {
     setIsSyncing(true);
