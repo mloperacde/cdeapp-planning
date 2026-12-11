@@ -64,6 +64,7 @@ export default function ProductionPlanningPage() {
         ubicacion: (m.ubicacion || m.room_name || '').trim(),
         descripcion: m.descripcion,
         orden: m.orden_visualizacion || 999,
+        orden_visualizacion: m.orden_visualizacion ?? null,
         tipo: m.tipo,
       })).sort((a, b) => a.orden - b.orden);
     },
@@ -194,10 +195,24 @@ export default function ProductionPlanningPage() {
     return filtered.sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
   }, [workOrders, selectedMachine, selectedStatus, dateRange, showOnlyWithPriority]);
 
+  // Máquinas de envasado configuradas (las que tienen orden de visualización),
+  // en el orden definido en Procesos. Las que no se configuraron (inventario
+  // general: fabricación, agua, almacén...) no se muestran.
+  const configuredMachines = useMemo(
+    () => machines.filter((m) => m.orden_visualizacion !== null && m.orden_visualizacion !== undefined),
+    [machines]
+  );
+
   const visibleMachines = useMemo(() => {
-    if (selectedMachine === "all") return machines;
-    return machines.filter((m) => m.id === selectedMachine);
-  }, [machines, selectedMachine]);
+    if (selectedMachine !== "all") return machines.filter((m) => m.id === selectedMachine);
+    // Si alguna orden apunta a una máquina no configurada, se añade al final
+    // para no ocultar trabajo real.
+    const conOrdenes = new Set(filteredOrders.map((o) => String(o.machine_id)));
+    const extra = machines.filter(
+      (m) => (m.orden_visualizacion === null || m.orden_visualizacion === undefined) && conOrdenes.has(String(m.id))
+    );
+    return extra.length ? [...configuredMachines, ...extra] : configuredMachines;
+  }, [machines, configuredMachines, selectedMachine, filteredOrders]);
 
   const handleSyncCdeApp = async () => {
     setIsSyncing(true);
@@ -827,7 +842,7 @@ export default function ProductionPlanningPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todas</SelectItem>
-                {machines.map(m => (
+                {configuredMachines.map(m => (
                   <SelectItem key={m.id} value={m.id}>
                     {getMachineAlias(m)}
                   </SelectItem>
