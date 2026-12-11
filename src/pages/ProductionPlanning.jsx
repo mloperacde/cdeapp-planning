@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Factory, Plus, RefreshCw, DownloadCloud, AlertCircle, Monitor } from "lucide-react";
 import { getMachineAlias } from "@/utils/machineAlias";
-import { format, startOfWeek, endOfWeek } from "date-fns";
+import { format, startOfWeek, endOfWeek, addDays, isWeekend } from "date-fns";
 import WorkOrderForm from "../components/planning/WorkOrderForm";
 import PlanningGantt from "../components/planning/PlanningGantt";
 import MachineOrdersList from "../components/planning/MachineOrdersList";
@@ -122,6 +122,66 @@ export default function ProductionPlanningPage() {
     },
     enabled: machines.length > 0
   });
+
+  // El cronograma solo dibuja las órdenes que caen dentro del rango de fechas.
+  // Las órdenes de CDEApp vienen fechadas semanas atrás, así que con el rango por
+  // defecto (semana actual) el Gantt salía vacío y no coincidía con la lista por
+  // máquina, que sí las muestra todas. Si no hay ninguna orden dentro del rango,
+  // lo ajustamos una vez a las fechas reales de las órdenes.
+  const dateRangeFitted = useRef(false);
+  useEffect(() => {
+    if (dateRangeFitted.current || workOrders.length === 0) return;
+    dateRangeFitted.current = true;
+
+    const rangeStartTs = new Date(dateRange.start).getTime();
+    const rangeEnd = new Date(dateRange.end);
+    rangeEnd.setHours(23, 59, 59, 999);
+    const rangeEndTs = rangeEnd.getTime();
+
+    const hasOrdersInRange = workOrders.some(order => {
+      const startTs = order.effective_start_date ? new Date(order.effective_start_date).getTime() : NaN;
+      if (isNaN(startTs)) return false;
+      const endTs = order.effective_delivery_date ? new Date(order.effective_delivery_date).getTime() : startTs;
+      return startTs <= rangeEndTs && endTs >= rangeStartTs;
+    });
+    if (hasOrdersInRange) return;
+
+    // Se ajusta a la ventana de 90 días laborables que contiene más órdenes: el
+    // cronograma tiene una columna por día y, con decenas de máquinas, no puede
+    // abarcar los meses que separan la primera orden de la última.
+    const MAX_WEEKDAYS = 90;
+    const startTimes = workOrders
+      .map(order => (order.effective_start_date ? new Date(order.effective_start_date).getTime() : NaN))
+      .filter(t => !isNaN(t));
+    if (startTimes.length === 0) return;
+
+    const countOrdersInWindow = (windowStart, windowEnd) => workOrders.reduce((count, order) => {
+      const startTs = order.effective_start_date ? new Date(order.effective_start_date).getTime() : NaN;
+      if (isNaN(startTs)) return count;
+      const endTs = order.effective_delivery_date ? new Date(order.effective_delivery_date).getTime() : startTs;
+      return startTs <= windowEnd && endTs >= windowStart ? count + 1 : count;
+    }, 0);
+
+    let bestWindow = null;
+    for (const startTs of startTimes) {
+      let windowEnd = new Date(startTs);
+      let weekdays = 0;
+      while (weekdays < MAX_WEEKDAYS) {
+        windowEnd = addDays(windowEnd, 1);
+        if (!isWeekend(windowEnd)) weekdays++;
+      }
+      const covered = countOrdersInWindow(startTs, windowEnd.getTime());
+      if (!bestWindow || covered > bestWindow.covered) {
+        bestWindow = { start: new Date(startTs), end: windowEnd, covered };
+      }
+    }
+    if (!bestWindow) return;
+
+    setDateRange({
+      start: format(bestWindow.start, 'yyyy-MM-dd'),
+      end: format(bestWindow.end, 'yyyy-MM-dd'),
+    });
+  }, [workOrders, dateRange]);
 
   const { data: processes = [] } = useQuery({
     queryKey: ['processes'],

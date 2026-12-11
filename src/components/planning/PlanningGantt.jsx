@@ -83,6 +83,9 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
     return machines.map(machine => {
       const mId = String(machine.id);
       const machineOrders = orders.filter(o => o.machine_id && String(o.machine_id) === mId);
+      // Solo las máquinas con órdenes, igual que la vista Lista por Máquina: las
+      // que no tienen trabajo no aportan nada al cronograma y lo hacen ilegible.
+      if (machineOrders.length === 0) return null;
 
       const scheduled = machineOrders
         .filter(o => o.start_date && inRange(o))
@@ -129,9 +132,11 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
         ...machine,
         scheduled: packedScheduled,
         backlog,
+        backlogSinFecha: backlog.filter(o => !o.start_date).length,
+        backlogFueraRango: backlog.filter(o => !!o.start_date).length,
         numRows: Math.max(1, rowEndTs.length),
       };
-    });
+    }).filter(Boolean);
   }, [machines, orders, rangeBounds, days]);
 
   const getPriorityColor = (priority) => {
@@ -204,7 +209,12 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                     </div>
                     <div className="flex-1 bg-slate-100/50 dark:bg-slate-900/50 p-1.5 min-h-[40px]">
                       <div className="text-[9px] font-semibold text-slate-400 mb-1 uppercase tracking-wider">
-                        Sin Programar ({machine.backlog.length})
+                        {machine.backlog.length === 0 && 'Sin programar (0)'}
+                        {machine.backlogSinFecha > 0 && <>Sin programar ({machine.backlogSinFecha})</>}
+                        {machine.backlogSinFecha > 0 && machine.backlogFueraRango > 0 && ' · '}
+                        {machine.backlogFueraRango > 0 && (
+                          <span className="text-amber-600">Fuera del rango ({machine.backlogFueraRango})</span>
+                        )}
                       </div>
                       <Droppable droppableId={`backlog|${machine.id}`}>
                         {(provided) => (
