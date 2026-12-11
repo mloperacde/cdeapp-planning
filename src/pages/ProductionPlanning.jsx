@@ -195,9 +195,10 @@ export default function ProductionPlanningPage() {
     return filtered.sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
   }, [workOrders, selectedMachine, selectedStatus, dateRange, showOnlyWithPriority]);
 
-  // Órdenes para el Gantt: mismas órdenes que el análisis pero SIN recortar por
-  // rango de fechas. Las que caen fuera del rango visible se muestran en la
-  // columna "Sin Programar" de su máquina, para no perder trabajo real
+  // Órdenes de las dos vistas de planificación (Gantt y Lista por Máquina): el
+  // mismo conjunto para que ambas muestren la misma información. El Gantt dibuja
+  // en el cronograma las que están activas en el rango visible y deja el resto en
+  // la columna "Sin Programar" de su máquina, para no perder trabajo real
   // (las órdenes de CDEApp suelen venir fechadas semanas atrás y siguen abiertas).
   const ganttOrders = useMemo(() => {
     return workOrders
@@ -998,7 +999,7 @@ export default function ProductionPlanningPage() {
             <TabsContent value="list" className="flex-1 mt-2">
               <MachineOrdersList 
                 machines={visibleMachines}
-                orders={filteredOrders}
+                orders={ganttOrders}
                 processes={processes}
                 onEditOrder={handleEditOrder}
               />

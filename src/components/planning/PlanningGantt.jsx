@@ -74,7 +74,9 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
       if (!rangeBounds) return true;
       const start = parseDateES(order.start_date);
       if (!start) return false;
-      const end = parseDateES(order.planned_end_date || order.committed_delivery_date) || start;
+      // Mismo criterio que el filtro de la página: la orden está "activa" en el
+      // rango hasta su fecha de entrega (o fin de producción si no hay entrega).
+      const end = parseDateES(order.committed_delivery_date || order.planned_end_date) || start;
       return start <= rangeBounds.end && end >= rangeBounds.start;
     };
 
@@ -101,7 +103,13 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
           return new Date(a.committed_delivery_date || '9999') - new Date(b.committed_delivery_date || '9999');
         });
 
-      // Row packing by timestamp — works regardless of visible date range
+      // Row packing por posición VISIBLE: dos bloques que se dibujan en el mismo
+      // tramo del cronograma nunca comparten fila (los bloques antiguos se anclan
+      // al primer día y antes se apilaban unos sobre otros).
+      // Límites de la rejilla dibujada (días laborables), no del rango en bruto:
+      // así una orden que empieza en un día no laborable se ancla igual que se dibuja.
+      const rangeStartTs = days.length ? days[0].getTime() : -Infinity;
+      const rangeEndTs = days.length ? days[days.length - 1].getTime() + DAY_MS : Infinity;
       const rowEndTs = [];
       const packedScheduled = scheduled.map(order => {
         const startDate = parseDateES(order.start_date);
@@ -109,9 +117,11 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
         const endDate = parseDateES(endStr) || startDate;
         const startTs = startDate ? startDate.getTime() : 0;
         const endTs = endDate ? Math.max(endDate.getTime(), startTs + DAY_MS) : startTs + DAY_MS;
-        const rowIdx = rowEndTs.findIndex(last => last <= startTs);
+        const visStart = Math.min(Math.max(startTs, rangeStartTs), rangeEndTs);
+        const visEnd = Math.min(Math.max(endTs, rangeStartTs), rangeEndTs);
+        const rowIdx = rowEndTs.findIndex(last => last <= visStart);
         const assignedRow = rowIdx !== -1 ? rowIdx : rowEndTs.length;
-        rowEndTs[assignedRow] = endTs;
+        rowEndTs[assignedRow] = Math.max(visEnd, visStart + 1);
         return { ...order, _row: assignedRow };
       });
 
@@ -122,7 +132,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
         numRows: Math.max(1, rowEndTs.length),
       };
     });
-  }, [machines, orders, rangeBounds]);
+  }, [machines, orders, rangeBounds, days]);
 
   const getPriorityColor = (priority) => {
     switch(priority) {
@@ -268,6 +278,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                         const startStr = order.start_date;
                         const startDate = parseDateES(startStr);
                         if (!startDate || !isValid(startDate)) return null;
+                        if (days.length === 0) return null;
 
                         const endStr = order.planned_end_date || order.committed_delivery_date;
                         const endDate = parseDateES(endStr) || startDate;
@@ -278,18 +289,20 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                           return (Math.min(Math.max(h, WORK_START_H), WORK_START_H + WORK_HOURS) - WORK_START_H) / WORK_HOURS;
                         };
 
+                        // Si el bloque cae fuera del rango visible se ancla al borde
+                        // correspondiente en lugar de descartarse (antes desaparecía).
                         let startIdx = days.findIndex(d => isSameDay(d, startDate));
                         let startFrac = 0;
                         if (startIdx === -1) {
                           if (startDate < days[0]) { startIdx = 0; }
-                          else if (startDate > days[days.length - 1]) return null;
-                          else { const ni = days.findIndex(d => d > startDate); if (ni !== -1) startIdx = ni; else return null; }
+                          else if (startDate > days[days.length - 1]) { startIdx = days.length - 1; }
+                          else { const ni = days.findIndex(d => d > startDate); startIdx = ni !== -1 ? ni : days.length - 1; }
                         } else { startFrac = dayFrac(startDate); }
 
                         let endIdx = days.findIndex(d => isSameDay(d, endDate));
                         let endFrac = 1;
                         if (endIdx === -1) {
-                          if (endDate < days[0]) return null;
+                          if (endDate < days[0]) { endIdx = 0; }
                           else if (endDate > days[days.length - 1]) { endIdx = days.length - 1; }
                           else { for (let i = days.length - 1; i >= 0; i--) { if (days[i] < endDate) { endIdx = i; break; } } if (endIdx === -1) { endIdx = 0; endFrac = 0; } }
                         } else { endFrac = dayFrac(endDate); }
@@ -298,6 +311,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                         const rightPx = endIdx * zoom.dayWidth + endFrac * zoom.dayWidth;
                         const widthPx = Math.max(zoom.dayWidth * 0.5, rightPx - leftPx);
                         const isLate = (endStr) && new Date(endStr) < new Date();
+                        const outOfRange = startDate < days[0] || endDate > days[days.length - 1];
                         const qty = order.multi_qty || order.quantity || '';
 
                         const requiredOps = getRequiredOperators(order);
@@ -308,6 +322,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                           `Cliente: ${order.client_name || '-'}`,
                           `Cantidad: ${qty || '-'}`,
                           `Inicio: ${startStr} | Entrega: ${endStr || '-'}`,
+                          ...(outOfRange ? ['Bloque fuera del rango visible: se muestra anclado al borde del cronograma'] : []),
                           requiredOps !== null
                             ? `Operarios req.: ${requiredOps}${staffDetail ? ` (${staffDetail})` : ''}`
                             : 'Operarios req.: no configurado',
@@ -317,7 +332,7 @@ export default function PlanningGantt({ orders = [], machines = [], dateRange, o
                           <div
                             key={order.id}
                             onClick={() => onEditOrder(order)}
-                            className={`absolute rounded shadow border cursor-pointer flex flex-col justify-start gap-0.5 text-white pointer-events-auto hover:brightness-110 hover:shadow-lg hover:z-30 transition-all ${getPriorityColor(order.priority)} ${isLate ? 'ring-1 ring-yellow-400' : ''}`}
+                            className={`absolute rounded shadow border cursor-pointer flex flex-col justify-start gap-0.5 text-white pointer-events-auto hover:brightness-110 hover:shadow-lg hover:z-30 transition-all ${getPriorityColor(order.priority)} ${isLate ? 'ring-1 ring-yellow-400' : ''} ${outOfRange ? 'border-dashed border-2' : ''}`}
                             style={{
                               left: `${leftPx + 2}px`,
                               width: `${widthPx - 4}px`,
